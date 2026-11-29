@@ -52,4 +52,19 @@ public class WorkspaceController {
 
         return workspaceService.getWorkspaceById(id, email);
     }
+    
+    @PutMapping("/{id}")
+    public Workspace updateWorkspace(
+            @PathVariable Long id,
+            @Valid @RequestBody WorkspaceRequest request,
+            Authentication authentication) {
+
+        String email = authentication.getName();
+
+        return workspaceService.updateWorkspace(
+                id,
+                request.getName(),
+                request.getDescription(),
+                email);
+    }
 }

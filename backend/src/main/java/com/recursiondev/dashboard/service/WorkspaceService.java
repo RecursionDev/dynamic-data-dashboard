@@ -52,4 +52,22 @@ public class WorkspaceService {
                 .orElseThrow(() ->
                         new EntityNotFoundException("Workspace not found"));
     }
+    
+    public Workspace updateWorkspace(
+            Long id,
+            String name,
+            String description,
+            String email) {
+
+        Workspace workspace = workspaceRepository
+                .findByIdAndOwnerEmail(id, email)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Workspace not found or access denied"));
+
+        workspace.setName(name);
+        workspace.setDescription(description);
+
+        return workspaceRepository.save(workspace);
+    }
 }
