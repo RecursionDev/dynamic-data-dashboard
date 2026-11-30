@@ -9,6 +9,7 @@ import com.recursiondev.dashboard.entity.User;
 import com.recursiondev.dashboard.entity.Workspace;
 import com.recursiondev.dashboard.repository.WorkspaceRepository;
 import com.recursiondev.dashboard.repository.UserRepository;
+import com.recursiondev.dashboard.repository.DashboardRepository;
 
 import jakarta.persistence.EntityNotFoundException;
 
@@ -17,13 +18,16 @@ public class WorkspaceService {
 
     private final WorkspaceRepository workspaceRepository;
     private final UserRepository userRepository;
+    private final DashboardRepository dashboardRepository;
 
     public WorkspaceService(
             WorkspaceRepository workspaceRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            DashboardRepository dashboardRepository) {
 
         this.workspaceRepository = workspaceRepository;
         this.userRepository = userRepository;
+        this.dashboardRepository = dashboardRepository;
     }
 
     public Workspace createWorkspace(
@@ -52,7 +56,7 @@ public class WorkspaceService {
                 .orElseThrow(() ->
                         new EntityNotFoundException("Workspace not found"));
     }
-    
+
     public Workspace updateWorkspace(
             Long id,
             String name,
@@ -69,5 +73,25 @@ public class WorkspaceService {
         workspace.setDescription(description);
 
         return workspaceRepository.save(workspace);
+    }
+    
+    public void deleteWorkspace(Long id, String email) {
+
+        Workspace workspace = workspaceRepository
+                .findByIdAndOwnerEmail(id, email)
+                .orElseThrow(() ->
+                        new EntityNotFoundException(
+                                "Workspace not found or access denied"));
+
+        boolean hasDashboards = !dashboardRepository
+                .findByWorkspaceIdAndWorkspaceOwnerEmail(id, email)
+                .isEmpty();
+
+        if (hasDashboards) {
+            throw new IllegalStateException(
+                    "Cannot delete workspace because it contains dashboards");
+        }
+
+        workspaceRepository.delete(workspace);
     }
 }

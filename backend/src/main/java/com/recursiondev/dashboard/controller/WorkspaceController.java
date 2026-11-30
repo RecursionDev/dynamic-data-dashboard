@@ -67,4 +67,14 @@ public class WorkspaceController {
                 request.getDescription(),
                 email);
     }
+    
+    @DeleteMapping("/{id}")
+    public void deleteWorkspace(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        String email = authentication.getName();
+
+        workspaceService.deleteWorkspace(id, email);
+    }
 }
