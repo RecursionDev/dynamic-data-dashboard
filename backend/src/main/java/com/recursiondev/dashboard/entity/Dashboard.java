@@ -64,6 +64,10 @@ public class Dashboard {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
+    
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
 
     public Workspace getWorkspace() {
         return workspace;
