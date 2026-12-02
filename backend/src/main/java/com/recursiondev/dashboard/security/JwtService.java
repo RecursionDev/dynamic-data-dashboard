@@ -1,5 +1,6 @@
 package com.recursiondev.dashboard.security;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,6 +13,8 @@ import java.util.Date;
 @Service
 public class JwtService {
 
+    private static final long EXPIRATION_MS = 1000L * 60 * 60;
+
     @Value("${jwt.secret}")
     private String secret;
 
@@ -21,33 +24,39 @@ public class JwtService {
     }
 
     public String generateToken(String email) {
-
-        long expiration = 1000 * 60 * 60;
-
         return Jwts.builder()
                 .subject(email)
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + expiration))
+                .expiration(new Date(System.currentTimeMillis() + EXPIRATION_MS))
                 .signWith(getSigningKey())
                 .compact();
     }
 
     public String extractEmail(String token) {
-        return Jwts.parser()
-                .verifyWith(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .getSubject();
+        return parseClaims(token).getSubject();
+    }
+
+    public Date extractExpiration(String token) {
+        return parseClaims(token).getExpiration();
     }
 
     public boolean isTokenValid(String token) {
+        if (token == null || token.isBlank()) {
+            return false;
+        }
         try {
-            extractEmail(token);
-            return true;
+            Claims claims = parseClaims(token);
+            return claims.getSubject() != null && claims.getExpiration().after(new Date());
         } catch (Exception exception) {
             return false;
         }
     }
-}
 
+    private Claims parseClaims(String token) {
+        return Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+    }
+}
