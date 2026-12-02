@@ -1,6 +1,9 @@
 package com.recursiondev.dashboard.dto.request;
 
+import jakarta.validation.constraints.NotBlank;
+
 public class DashboardRequest {
+    @NotBlank(message = "Title is required")
     private String title;
     private String description;
 

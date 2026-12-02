@@ -72,4 +72,8 @@ public class Dashboard {
     public void setWorkspace(Workspace workspace) {
         this.workspace = workspace;
     }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
 }
