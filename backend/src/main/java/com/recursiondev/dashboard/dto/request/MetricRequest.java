@@ -5,7 +5,7 @@ import lombok.Data;
 
 @Data
 public class MetricRequest {
-    @NotBlank
+    @NotBlank(message = "Metric is required")
     private String metric;
     @NotBlank
     private String groupBy;

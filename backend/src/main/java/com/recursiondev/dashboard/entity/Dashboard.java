@@ -1,12 +1,13 @@
 
 package com.recursiondev.dashboard.entity;
 
+import com.recursiondev.dashboard.dto.response.DashboardResponse;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "dashboards")
-public class Dashboard {
+public class Dashboard extends DashboardResponse {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -71,5 +72,9 @@ public class Dashboard {
 
     public void setWorkspace(Workspace workspace) {
         this.workspace = workspace;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
     }
 }
