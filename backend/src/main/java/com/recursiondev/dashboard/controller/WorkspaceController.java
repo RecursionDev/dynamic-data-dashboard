@@ -2,6 +2,7 @@
 package com.recursiondev.dashboard.controller;
 
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -81,13 +82,13 @@ public class WorkspaceController {
     }
 
     @DeleteMapping("/{id}")
-    public void deleteWorkspace(
-            @PathVariable Long id,
-            Authentication authentication) {
+    public ResponseEntity<Void> deleteWorkspace(
+            @PathVariable Long id, Authentication authentication) {
 
         String email = authentication.getName();
-
         workspaceService.deleteWorkspace(id, email);
+
+        return ResponseEntity.noContent().build();
     }
 
     private WorkspaceResponse toResponse(Workspace workspace) {
