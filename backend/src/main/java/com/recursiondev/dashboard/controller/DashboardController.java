@@ -1,13 +1,16 @@
-
 package com.recursiondev.dashboard.controller;
 
-import java.util.List;
-
-import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
-
+import com.recursiondev.dashboard.dto.request.DashboardRequest;
+import com.recursiondev.dashboard.dto.response.DashboardResponse;
 import com.recursiondev.dashboard.entity.Dashboard;
 import com.recursiondev.dashboard.service.DashboardService;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/dashboards")
@@ -18,58 +21,58 @@ public class DashboardController {
     public DashboardController(DashboardService dashboardService) {
         this.dashboardService = dashboardService;
     }
+    @Operation(summary = "Create a new dashboard")
+    @PostMapping
+    public DashboardResponse createDashboard(
+            @Valid @RequestBody DashboardRequest request) {
 
-    @PostMapping("/workspace/{workspaceId}")
-    public Dashboard createDashboard(
-            @PathVariable Long workspaceId,
-            @RequestBody Dashboard dashboard,
-            Authentication authentication) {
-
-        return dashboardService.createDashboard(
-                dashboard,
-                workspaceId,
-                authentication.getName());
+        return dashboardService.createDashboard(request);
     }
-
-    @GetMapping("/workspace/{workspaceId}")
-    public List<Dashboard> getAllDashboards(
-            @PathVariable Long workspaceId,
-            Authentication authentication) {
-
-        return dashboardService.getAllDashboards(
-                workspaceId,
-                authentication.getName());
+    @Operation(summary = "Get all dashboard")
+    @GetMapping
+    public List<DashboardResponse> getAllDashboards() {
+        return dashboardService.getAllDashboards();
     }
-
+    @Operation(summary = "Get dashboard by id")
     @GetMapping("/{id}")
-    public Dashboard getDashboardById(
-            @PathVariable Long id,
-            Authentication authentication) {
+    public DashboardResponse getDashboardById(
+            @PathVariable Long id) {
 
-        return dashboardService.getDashboardById(
-                id,
-                authentication.getName());
+        return dashboardService.getDashboardById(id);
     }
-
+    @Operation(summary = "Delete dashboard by id")
+    @DeleteMapping("/{id}")
+    public void deleteDashboard(
+            @PathVariable Long id) {
+        dashboardService.deleteDashboard(id);
+    }
+    @Operation(summary = "Update dashboard by id")
     @PutMapping("/{id}")
-    public Dashboard updateDashboard(
+    public DashboardResponse updateDashboard(
             @PathVariable Long id,
-            @RequestBody Dashboard dashboard,
-            Authentication authentication) {
+            @Valid @RequestBody DashboardRequest request) {
 
         return dashboardService.updateDashboard(
                 id,
-                dashboard,
-                authentication.getName());
+                request);
     }
+    @Operation(summary = "Summary dashboards by title")
+    @GetMapping("/search")
+    public List<Dashboard> searchDashboards(@RequestParam String title) {
+        return dashboardService.searchDashboard(title);
+    }
+    @Operation(summary = "Get paginated dashboards")
+    @GetMapping("/paged")
+    public Page<Dashboard> getPagedDashboards(
+            Pageable pageable) {
 
-    @DeleteMapping("/{id}")
-    public void deleteDashboard(
-            @PathVariable Long id,
-            Authentication authentication) {
+        return dashboardService
+                .getPagedDashboards(pageable);
+    }
+    @Operation(summary = "Get all dashboard sorted by title")
+    @GetMapping("/sorted")
+    public List<Dashboard> getSortedDashboards() {
 
-        dashboardService.deleteDashboard(
-                id,
-                authentication.getName());
+        return dashboardService.getSortedDashboards();
     }
 }
