@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.recursiondev.dashboard.dto.request.LoginRequest;
 import com.recursiondev.dashboard.dto.request.SignupRequest;
 import com.recursiondev.dashboard.dto.response.AuthResponse;
+import com.recursiondev.dashboard.dto.response.AuthTokenValidationResponse;
 import com.recursiondev.dashboard.exception.GlobalExceptionHandler;
+import com.recursiondev.dashboard.exception.UnauthorizedException;
 import com.recursiondev.dashboard.service.AuthService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,12 +15,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.LocalDateTime;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -106,5 +112,44 @@ class AuthControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/refresh: Should return fresh JWT token")
+    void testRefreshEndpoint() throws Exception {
+        AuthResponse response = new AuthResponse("Token refreshed successfully", "fresh-jwt-token", "Bearer");
+        when(authService.refreshToken("Bearer old-token")).thenReturn(response);
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer old-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("fresh-jwt-token"))
+                .andExpect(jsonPath("$.message").value("Token refreshed successfully"));
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/refresh: Should return 401 Unauthorized when token is invalid")
+    void testRefreshEndpointUnauthorized() throws Exception {
+        when(authService.refreshToken(null))
+                .thenThrow(new UnauthorizedException("Invalid or expired JWT token"));
+
+        mockMvc.perform(post("/api/auth/refresh"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid or expired JWT token"));
+    }
+
+    @Test
+    @DisplayName("GET /api/auth/validate: Should return token validation metadata")
+    void testValidateEndpoint() throws Exception {
+        AuthTokenValidationResponse validationResponse = new AuthTokenValidationResponse(
+                true, "jane@example.com", LocalDateTime.of(2026, 12, 2, 18, 30, 0)
+        );
+        when(authService.validateToken("Bearer valid-token")).thenReturn(validationResponse);
+
+        mockMvc.perform(get("/api/auth/validate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.email").value("jane@example.com"));
     }
 }
