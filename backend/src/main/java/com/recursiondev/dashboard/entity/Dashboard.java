@@ -66,6 +66,10 @@ public class Dashboard extends DashboardResponse {
         return createdAt;
     }
 
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
     public Workspace getWorkspace() {
         return workspace;
     }
@@ -74,7 +78,4 @@ public class Dashboard extends DashboardResponse {
         this.workspace = workspace;
     }
 
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
-    }
 }

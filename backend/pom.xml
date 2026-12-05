@@ -107,6 +107,12 @@
 		<version>2.8.5</version>
 	</dependency>
 
+	<dependency>
+    <groupId>org.springframework.security</groupId>
+    <artifactId>spring-security-test</artifactId>
+    <scope>test</scope>
+</dependency>
+
 	<!-- Export Support (Week 4 Milestone) -->
 	<dependency>
 		<groupId>org.apache.poi</groupId>

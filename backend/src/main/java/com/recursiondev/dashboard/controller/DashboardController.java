@@ -1,16 +1,18 @@
 package com.recursiondev.dashboard.controller;
 
+import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
 import com.recursiondev.dashboard.dto.request.DashboardRequest;
 import com.recursiondev.dashboard.dto.response.DashboardResponse;
 import com.recursiondev.dashboard.entity.Dashboard;
 import com.recursiondev.dashboard.service.DashboardService;
-import io.swagger.v3.oas.annotations.Operation;
-import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/dashboards")
@@ -21,58 +23,117 @@ public class DashboardController {
     public DashboardController(DashboardService dashboardService) {
         this.dashboardService = dashboardService;
     }
-    @Operation(summary = "Create a new dashboard")
-    @PostMapping
-    public DashboardResponse createDashboard(
-            @Valid @RequestBody DashboardRequest request) {
 
-        return dashboardService.createDashboard(request);
+    @PostMapping("/workspace/{workspaceId}")
+    public DashboardResponse createDashboard(
+            @PathVariable Long workspaceId,
+            @Valid @RequestBody DashboardRequest request,
+            Authentication authentication) {
+
+        Dashboard dashboard = new Dashboard();
+        dashboard.setTitle(request.getTitle());
+        dashboard.setDescription(request.getDescription());
+
+        Dashboard savedDashboard = dashboardService.createDashboard(
+                dashboard,
+                workspaceId,
+                authentication.getName());
+
+        return toResponse(savedDashboard);
     }
-    @Operation(summary = "Get all dashboard")
-    @GetMapping
-    public List<DashboardResponse> getAllDashboards() {
-        return dashboardService.getAllDashboards();
+
+    @GetMapping("/workspace/{workspaceId}")
+    public List<DashboardResponse> getAllDashboards(
+            @PathVariable Long workspaceId,
+            Authentication authentication) {
+
+        return dashboardService
+                .getAllDashboards(workspaceId, authentication.getName())
+                .stream()
+                .map(this::toResponse)
+                .toList();
     }
-    @Operation(summary = "Get dashboard by id")
+
     @GetMapping("/{id}")
     public DashboardResponse getDashboardById(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            Authentication authentication) {
 
-        return dashboardService.getDashboardById(id);
+        return toResponse(dashboardService.getDashboardById(
+                id, authentication.getName()));
     }
-    @Operation(summary = "Delete dashboard by id")
-    @DeleteMapping("/{id}")
-    public void deleteDashboard(
-            @PathVariable Long id) {
-        dashboardService.deleteDashboard(id);
-    }
-    @Operation(summary = "Update dashboard by id")
+
     @PutMapping("/{id}")
     public DashboardResponse updateDashboard(
             @PathVariable Long id,
-            @Valid @RequestBody DashboardRequest request) {
+            @Valid @RequestBody DashboardRequest request,
+            Authentication authentication) {
 
-        return dashboardService.updateDashboard(
+        Dashboard updatedDashboard = new Dashboard();
+        updatedDashboard.setTitle(request.getTitle());
+        updatedDashboard.setDescription(request.getDescription());
+
+        return toResponse(dashboardService.updateDashboard(
                 id,
-                request);
+                updatedDashboard,
+                authentication.getName()));
     }
-    @Operation(summary = "Summary dashboards by title")
+
+    @DeleteMapping("/{id}")
+    public void deleteDashboard(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        dashboardService.deleteDashboard(id, authentication.getName());
+    }
+
     @GetMapping("/search")
-    public List<Dashboard> searchDashboards(@RequestParam String title) {
-        return dashboardService.searchDashboard(title);
+    public List<DashboardResponse> searchDashboards(
+            @RequestParam String title,
+            Authentication authentication) {
+
+        return dashboardService.searchDashboard(
+                title, authentication.getName())
+                .stream()
+                .map(this::toResponse)
+                .toList();
     }
-    @Operation(summary = "Get paginated dashboards")
+
     @GetMapping("/paged")
-    public Page<Dashboard> getPagedDashboards(
-            Pageable pageable) {
+    public Page<DashboardResponse> getPagedDashboards(
+            Pageable pageable,
+            Authentication authentication) {
 
         return dashboardService
-                .getPagedDashboards(pageable);
+                .getPagedDashboards(pageable, authentication.getName())
+                .map(this::toResponse);
     }
-    @Operation(summary = "Get all dashboard sorted by title")
-    @GetMapping("/sorted")
-    public List<Dashboard> getSortedDashboards() {
 
-        return dashboardService.getSortedDashboards();
+    @GetMapping("/sorted")
+    public List<DashboardResponse> getSortedDashboards(
+            Authentication authentication) {
+
+        return dashboardService.getSortedDashboards(
+                authentication.getName())
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private DashboardResponse toResponse(Dashboard dashboard) {
+
+        DashboardResponse response = new DashboardResponse();
+
+        response.setId(dashboard.getId());
+        response.setTitle(dashboard.getTitle());
+        response.setDescription(dashboard.getDescription());
+        response.setCreatedAt(dashboard.getCreatedAt());
+        response.setUpdatedAt(dashboard.getUpdatedAt());
+
+        if (dashboard.getWorkspace() != null) {
+            response.setWorkspaceId(dashboard.getWorkspace().getId());
+        }
+
+        return response;
     }
 }

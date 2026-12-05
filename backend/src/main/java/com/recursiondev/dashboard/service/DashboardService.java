@@ -1,107 +1,98 @@
 package com.recursiondev.dashboard.service;
 
+import java.util.List;
 
-
-import com.recursiondev.dashboard.dto.request.DashboardRequest;
-import com.recursiondev.dashboard.dto.response.DashboardResponse;
-import com.recursiondev.dashboard.entity.Dashboard;
-import com.recursiondev.dashboard.exception.ResourceNotFoundException;
-import com.recursiondev.dashboard.repository.DashboardRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-
-import java.util.List;
+import com.recursiondev.dashboard.entity.Dashboard;
+import com.recursiondev.dashboard.entity.Workspace;
+import com.recursiondev.dashboard.repository.DashboardRepository;
 
 @Service
 public class DashboardService {
 
     private final DashboardRepository dashboardRepository;
+    private final AccessService accessService;
 
-    public DashboardService(DashboardRepository dashboardRepository) {
+    public DashboardService(
+            DashboardRepository dashboardRepository,
+            AccessService accessService) {
         this.dashboardRepository = dashboardRepository;
-    }
-    public DashboardResponse createDashboard(
-            DashboardRequest request) {
-
-        Dashboard dashboard = new Dashboard();
-
-        dashboard.setTitle(request.getTitle());
-        dashboard.setDescription(request.getDescription());
-
-        Dashboard savedDashboard =
-                dashboardRepository.save(dashboard);
-
-        return mapToResponse(savedDashboard);
-    }
-    public List<DashboardResponse> getAllDashboards() {
-
-        return dashboardRepository.findAll()
-                .stream()
-                .map(this::mapToResponse)
-                .toList();
+        this.accessService = accessService;
     }
 
-    public DashboardResponse getDashboardById(Long id) {
+    public Dashboard createDashboard(
+            Dashboard dashboard,
+            Long workspaceId,
+            String email) {
 
-        Dashboard dashboard = dashboardRepository.findById(id)
+        Workspace workspace =
+                accessService.verifyWorkspaceAccess(workspaceId, email);
+
+        dashboard.setWorkspace(workspace);
+
+        return dashboardRepository.save(dashboard);
+    }
+
+    public List<Dashboard> getAllDashboards(
+            Long workspaceId,
+            String email) {
+
+        accessService.verifyWorkspaceAccess(workspaceId, email);
+
+        return dashboardRepository
+                .findByWorkspace_IdAndWorkspace_Owner_Email(workspaceId, email);
+    }
+
+    public Dashboard getDashboardById(Long id, String email) {
+
+        return dashboardRepository
+                .findByIdAndWorkspace_Owner_Email(id, email)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException(
+                        new jakarta.persistence.EntityNotFoundException(
                                 "Dashboard not found"));
-
-        return mapToResponse(dashboard);
     }
 
-    public void deleteDashboard(Long id) {
-        dashboardRepository.deleteById(id);
+    public void deleteDashboard(Long id, String email) {
+
+        Dashboard dashboard = getDashboardById(id, email);
+
+        dashboardRepository.delete(dashboard);
     }
-    public DashboardResponse updateDashboard(
+
+    @Transactional
+    public Dashboard updateDashboard(
             Long id,
-            DashboardRequest request) {
+            Dashboard updatedDashboard,
+            String email) {
 
-        Dashboard dashboard = dashboardRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Dashboard not found"));
+        Dashboard dashboard = getDashboardById(id, email);
 
-        dashboard.setTitle(request.getTitle());
-        dashboard.setDescription(
-                request.getDescription());
+        dashboard.setTitle(updatedDashboard.getTitle());
+        dashboard.setDescription(updatedDashboard.getDescription());
 
-        Dashboard savedDashboard =
-                dashboardRepository.save(dashboard);
-
-        return mapToResponse(savedDashboard);
+        return dashboardRepository.save(dashboard);
     }
-    public List<Dashboard> searchDashboard(String title){
-        return dashboardRepository.findByTitleContainingIgnoreCase(title);
+
+    public List<Dashboard> searchDashboard(String title, String email) {
+
+        return dashboardRepository
+                .findByWorkspace_Owner_EmailAndTitleContainingIgnoreCase(
+                        email, title);
     }
-    public Page<Dashboard> getPagedDashboards(Pageable pageable) {
-        return dashboardRepository.findAll(pageable);
+
+    public Page<Dashboard> getPagedDashboards(
+            Pageable pageable, String email) {
+
+        return dashboardRepository.findByWorkspace_Owner_Email(email, pageable);
     }
-    public List<Dashboard> getSortedDashboards() {
-        return dashboardRepository.findAll(
-                Sort.by("title"));
-    }
-    private DashboardResponse mapToResponse(
-            Dashboard dashboard) {
 
-        DashboardResponse response =
-                new DashboardResponse();
+    public List<Dashboard> getSortedDashboards(String email) {
 
-        response.setId(dashboard.getId());
-        response.setTitle(dashboard.getTitle());
-        response.setDescription(
-                dashboard.getDescription());
-
-        response.setCreatedAt(
-                dashboard.getCreatedAt());
-
-        response.setUpdatedAt(
-                dashboard.getUpdatedAt());
-
-        return response;
+        return dashboardRepository
+                .findByWorkspace_Owner_EmailOrderByTitleAsc(email);
     }
 }
