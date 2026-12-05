@@ -2,7 +2,9 @@ package com.recursiondev.dashboard.service;
 
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
+import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
+import com.recursiondev.dashboard.exception.BadRequestException;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,7 +12,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -62,6 +66,76 @@ class DatasetServiceTest {
 
         assertEquals(2, responses.size());
         verify(recordRepository, times(1)).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("importCsv parses header-mapped CSV with quoted fields and saves records")
+    void testImportCsvWithHeaders() {
+        String csvContent = """
+                dimension,metricName,metricValue,secondaryDimension
+                "North, Region",revenue,1250.5,Q4
+                South,revenue,800,Q4
+                """;
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "sales.csv", "text/csv", csvContent.getBytes(StandardCharsets.UTF_8)
+        );
+
+        when(recordRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<DatasetRecordResponse> result = datasetService.importCsv("sales-2026", file);
+
+        assertEquals(2, result.size());
+        assertEquals("North, Region", result.get(0).getDimension());
+        assertEquals("revenue", result.get(0).getMetricName());
+        assertEquals(1250.5, result.get(0).getMetricValue());
+        assertEquals("Q4", result.get(0).getSecondaryDimension());
+    }
+
+    @Test
+    @DisplayName("importCsv supports positional CSV rows without header")
+    void testImportCsvPositional() {
+        String csvContent = "Electronics,420.0,units\nFurniture,180.0,units\n";
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "pos.csv", "text/csv", csvContent.getBytes(StandardCharsets.UTF_8)
+        );
+
+        when(recordRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<DatasetRecordResponse> result = datasetService.importCsv("inv-1", file);
+
+        assertEquals(2, result.size());
+        assertEquals("Electronics", result.get(0).getDimension());
+        assertEquals(420.0, result.get(0).getMetricValue());
+        assertEquals("units", result.get(0).getMetricName());
+    }
+
+    @Test
+    @DisplayName("importCsv throws BadRequestException for empty file or invalid number")
+    void testImportCsvValidationErrors() {
+        MockMultipartFile emptyFile = new MockMultipartFile("file", "empty.csv", "text/csv", new byte[0]);
+        assertThrows(BadRequestException.class, () -> datasetService.importCsv("ds-1", emptyFile));
+
+        MockMultipartFile badNumberFile = new MockMultipartFile(
+                "file", "bad.csv", "text/csv", "dimension,metricValue\nNorth,notANumber\n".getBytes(StandardCharsets.UTF_8)
+        );
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> datasetService.importCsv("ds-1", badNumberFile));
+        assertTrue(ex.getMessage().contains("line 2"));
+    }
+
+    @Test
+    @DisplayName("getDatasetSummaries returns summary list from repository")
+    void testGetDatasetSummaries() {
+        when(recordRepository.findDatasetSummaries()).thenReturn(List.of(
+                new DatasetSummaryResponse("ds-1", 12L, 3400.0)
+        ));
+
+        List<DatasetSummaryResponse> summaries = datasetService.getDatasetSummaries();
+
+        assertEquals(1, summaries.size());
+        assertEquals("ds-1", summaries.get(0).datasetId());
+        assertEquals(12L, summaries.get(0).recordCount());
+        assertEquals(3400.0, summaries.get(0).totalValue());
     }
 
     @Test

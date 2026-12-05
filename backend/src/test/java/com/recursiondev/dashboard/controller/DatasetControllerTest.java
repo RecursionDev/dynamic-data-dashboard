@@ -1,0 +1,135 @@
+package com.recursiondev.dashboard.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
+import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
+import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
+import com.recursiondev.dashboard.exception.BadRequestException;
+import com.recursiondev.dashboard.exception.GlobalExceptionHandler;
+import com.recursiondev.dashboard.service.DatasetService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@ExtendWith(MockitoExtension.class)
+class DatasetControllerTest {
+
+    private MockMvc mockMvc;
+    private ObjectMapper objectMapper;
+
+    @Mock
+    private DatasetService datasetService;
+
+    @InjectMocks
+    private DatasetController datasetController;
+
+    private DatasetRecordResponse sampleRecord;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(datasetController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+        objectMapper = new ObjectMapper();
+        sampleRecord = new DatasetRecordResponse(
+                1L, "sales-q4", "North", "revenue", 1250.0, "Q4",
+                LocalDateTime.now(), LocalDateTime.now()
+        );
+    }
+
+    @Test
+    @DisplayName("GET /api/datasets: Should return dataset summaries")
+    void testGetDatasetSummaries() throws Exception {
+        when(datasetService.getDatasetSummaries()).thenReturn(List.of(
+                new DatasetSummaryResponse("sales-q4", 10L, 12500.0)
+        ));
+
+        mockMvc.perform(get("/api/datasets"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].datasetId").value("sales-q4"))
+                .andExpect(jsonPath("$.data[0].recordCount").value(10));
+    }
+
+    @Test
+    @DisplayName("POST /api/datasets/records: Should create record with 201 Created")
+    void testCreateRecord() throws Exception {
+        DatasetRecordRequest request = new DatasetRecordRequest("sales-q4", "North", "revenue", 1250.0);
+        when(datasetService.createRecord(any(DatasetRecordRequest.class))).thenReturn(sampleRecord);
+
+        mockMvc.perform(post("/api/datasets/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.dimension").value("North"));
+    }
+
+    @Test
+    @DisplayName("POST /api/datasets/{id}/import-csv: Should import uploaded CSV and return 201 Created")
+    void testImportCsv() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "sales.csv", "text/csv",
+                "dimension,metricName,metricValue\nNorth,revenue,1250\n".getBytes(StandardCharsets.UTF_8)
+        );
+        when(datasetService.importCsv(eq("sales-q4"), any())).thenReturn(List.of(sampleRecord));
+
+        mockMvc.perform(multipart("/api/datasets/sales-q4/import-csv").file(file))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("CSV imported successfully"))
+                .andExpect(jsonPath("$.data.length()").value(1));
+    }
+
+    @Test
+    @DisplayName("POST /api/datasets/{id}/import-csv: Should return 400 Bad Request for invalid CSV")
+    void testImportCsvInvalid() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "bad.csv", "text/csv", new byte[0]);
+        when(datasetService.importCsv(eq("sales-q4"), any()))
+                .thenThrow(new BadRequestException("CSV file must not be empty"));
+
+        mockMvc.perform(multipart("/api/datasets/sales-q4/import-csv").file(file))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("CSV file must not be empty"));
+    }
+
+    @Test
+    @DisplayName("GET /api/datasets/{id}/records & count & DELETE: Should return expected responses")
+    void testGetCountAndDelete() throws Exception {
+        when(datasetService.getRecordsByDatasetId("sales-q4")).thenReturn(List.of(sampleRecord));
+        when(datasetService.countRecords("sales-q4")).thenReturn(1L);
+        doNothing().when(datasetService).deleteDataset("sales-q4");
+
+        mockMvc.perform(get("/api/datasets/sales-q4/records"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        mockMvc.perform(get("/api/datasets/sales-q4/count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(1));
+
+        mockMvc.perform(delete("/api/datasets/sales-q4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Dataset deleted successfully"));
+    }
+}
