@@ -100,18 +100,14 @@ public class DatasetController {
                 )
         );
     }
-
-    // Delete an individual dataset record
     @DeleteMapping("/records/{recordId}")
-    public ResponseEntity<Void> deleteRecord(
-            @PathVariable Long recordId,
-            Authentication authentication
+    public ResponseEntity<ApiResponse<Void>> deleteRecord(
+            @PathVariable Long recordId
     ) {
-        datasetService.deleteRecord(
-                recordId,
-                authentication.getName()
-        );
+        datasetService.deleteRecord(recordId);
 
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(
+                ApiResponse.success("Record deleted successfully", null)
+        );
     }
 }
