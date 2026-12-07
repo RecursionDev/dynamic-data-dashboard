@@ -80,4 +80,19 @@ public class DatasetService {
                 record.getCreatedAt()
         );
     }
+    public void delete(Long recordId, String email) {
+
+        DatasetRecord record = datasetRepository.findById(recordId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Dataset record not found."
+                        ));
+
+        getOwnedWorkspace(
+                record.getWorkspace().getId(),
+                email
+        );
+
+        datasetRepository.delete(record);
+    }
 }
