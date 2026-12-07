@@ -63,4 +63,13 @@ public class DatasetController {
         datasetService.deleteDataset(datasetId);
         return ResponseEntity.ok(ApiResponse.success("Dataset deleted successfully", null));
     }
+    @DeleteMapping("/{recordId}")
+    public ResponseEntity<Void> delete(
+            @PathVariable Long recordId,
+            Authentication authentication) {
+
+        service.delete(recordId, authentication.getName());
+
+        return ResponseEntity.noContent().build();
+    }
 }
