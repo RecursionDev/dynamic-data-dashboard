@@ -110,4 +110,15 @@ public class DatasetController {
                 ApiResponse.success("Record deleted successfully", null)
         );
     }
+
+    @GetMapping("/{datasetId}/records/sorted")
+    public ResponseEntity<List<DatasetRecord>> getRecordsSortedByDate(
+            @PathVariable String datasetId) {
+
+        List<DatasetRecord> records =
+                datasetService.getRecordsSortedByDate(datasetId);
+
+        return ResponseEntity.ok(records);
+    }
+
 }
