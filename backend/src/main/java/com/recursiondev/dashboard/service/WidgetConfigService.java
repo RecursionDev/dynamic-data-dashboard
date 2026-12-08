@@ -1,8 +1,12 @@
 package com.recursiondev.dashboard.service;
 
+import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.dto.request.WidgetRequest;
+import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.dto.response.WidgetResponse;
 import com.recursiondev.dashboard.entity.WidgetConfig;
+import com.recursiondev.dashboard.enums.AggregationType;
+import com.recursiondev.dashboard.exception.BadRequestException;
 import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.WidgetConfigRepository;
 import org.springframework.stereotype.Service;
@@ -16,9 +20,11 @@ import java.util.stream.Collectors;
 public class WidgetConfigService {
 
     private final WidgetConfigRepository widgetRepository;
+    private final DashboardQueryService queryService;
 
-    public WidgetConfigService(WidgetConfigRepository widgetRepository) {
+    public WidgetConfigService(WidgetConfigRepository widgetRepository, DashboardQueryService queryService) {
         this.widgetRepository = widgetRepository;
+        this.queryService = queryService;
     }
 
     public WidgetResponse createWidget(WidgetRequest request) {
@@ -36,14 +42,37 @@ public class WidgetConfigService {
 
     @Transactional(readOnly = true)
     public WidgetResponse getWidgetById(Long id) {
-        WidgetConfig entity = widgetRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Widget not found with ID: " + id));
+        WidgetConfig entity = findWidgetOrThrow(id);
         return toResponse(entity);
     }
 
+    /**
+     * Executes the aggregation query configured on a saved widget to feed chart/KPI components.
+     */
+    @Transactional(readOnly = true)
+    public List<MetricResult> getWidgetData(Long id) {
+        WidgetConfig widget = findWidgetOrThrow(id);
+        if (widget.getDatasetId() == null || widget.getDatasetId().isBlank()) {
+            throw new BadRequestException("Widget " + id + " does not have a datasetId configured");
+        }
+
+        DashboardQueryRequest queryRequest = new DashboardQueryRequest();
+        queryRequest.setDatasetId(widget.getDatasetId());
+        queryRequest.setGroupByField(widget.getGroupByField());
+        queryRequest.setMetricField(
+                widget.getMetricField() != null && !widget.getMetricField().isBlank()
+                        ? widget.getMetricField()
+                        : "metricValue"
+        );
+        queryRequest.setAggregationType(
+                widget.getAggregationType() != null ? widget.getAggregationType() : AggregationType.SUM
+        );
+
+        return queryService.executeQuery(queryRequest);
+    }
+
     public WidgetResponse updateWidget(Long id, WidgetRequest request) {
-        WidgetConfig entity = widgetRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Widget not found with ID: " + id));
+        WidgetConfig entity = findWidgetOrThrow(id);
 
         entity.setTitle(request.getTitle());
         entity.setWidgetType(request.getWidgetType());
@@ -62,6 +91,11 @@ public class WidgetConfigService {
             throw new ResourceNotFoundException("Widget not found with ID: " + id);
         }
         widgetRepository.deleteById(id);
+    }
+
+    private WidgetConfig findWidgetOrThrow(Long id) {
+        return widgetRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Widget not found with ID: " + id));
     }
 
     private WidgetConfig toEntity(WidgetRequest req) {

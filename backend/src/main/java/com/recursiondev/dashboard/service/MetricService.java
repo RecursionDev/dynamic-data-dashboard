@@ -5,6 +5,7 @@ import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.dto.request.MetricRequest;
 import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.enums.AggregationType;
+import com.recursiondev.dashboard.exception.BadRequestException;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
@@ -61,7 +62,56 @@ public class MetricService {
 
         return queryService.executeQuery(request);
     }
-    public String generateMetric(MetricRequest request) {
-       return "Metric: " + request.getMetric() + ", Group By: " + request.getGroupBy();
+
+    /**
+     * Executes dynamic metric generation against a dataset using the Criteria query engine.
+     */
+    public List<MetricResult> generateMetricResults(MetricRequest request) {
+        if (request.getDatasetId() == null || request.getDatasetId().isBlank()) {
+            throw new BadRequestException("datasetId is required for metric generation");
+        }
+
+        AggregationType aggregationType = resolveAggregationType(request);
+        String metricField = (request.getMetricField() != null && !request.getMetricField().isBlank())
+                ? request.getMetricField()
+                : "metricValue";
+
+        DashboardQueryRequest queryRequest = new DashboardQueryRequest();
+        queryRequest.setDatasetId(request.getDatasetId().trim());
+        queryRequest.setGroupByField(request.getGroupBy().trim());
+        queryRequest.setMetricField(metricField);
+        queryRequest.setAggregationType(aggregationType);
+        queryRequest.setLimit(request.getLimit());
+
+        // Filter by specific metricName only when request.metric is a named metric rather than an aggregation keyword
+        if (request.getMetric() != null && !isAggregationKeyword(request.getMetric())) {
+            queryRequest.setFilterField("metricName");
+            queryRequest.setFilterValue(request.getMetric().trim());
+        }
+
+        return queryService.executeQuery(queryRequest);
+    }
+
+    private AggregationType resolveAggregationType(MetricRequest request) {
+        if (request.getAggregationType() != null) {
+            return request.getAggregationType();
+        }
+        if (request.getMetric() != null) {
+            for (AggregationType type : AggregationType.values()) {
+                if (type.name().equalsIgnoreCase(request.getMetric().trim())) {
+                    return type;
+                }
+            }
+        }
+        return AggregationType.SUM;
+    }
+
+    private boolean isAggregationKeyword(String value) {
+        for (AggregationType type : AggregationType.values()) {
+            if (type.name().equalsIgnoreCase(value.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

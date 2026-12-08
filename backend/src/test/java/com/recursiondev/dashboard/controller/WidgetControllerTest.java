@@ -2,6 +2,7 @@ package com.recursiondev.dashboard.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.recursiondev.dashboard.dto.request.WidgetRequest;
+import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.dto.response.WidgetResponse;
 import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.enums.WidgetType;
@@ -120,6 +121,19 @@ class WidgetControllerTest {
         mockMvc.perform(get("/api/widgets/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Not Found"));
+    }
+
+    @Test
+    @DisplayName("GET /api/widgets/{id}/data: Returns aggregated data for saved widget")
+    void testGetWidgetData() throws Exception {
+        when(widgetService.getWidgetData(1L))
+                .thenReturn(List.of(new MetricResult("North", 5000.0, 3L)));
+
+        mockMvc.perform(get("/api/widgets/1/data"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].groupKey").value("North"))
+                .andExpect(jsonPath("$.data[0].value").value(5000.0));
     }
 
     @Test

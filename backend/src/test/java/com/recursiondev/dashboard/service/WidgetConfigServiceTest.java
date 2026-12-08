@@ -1,10 +1,13 @@
 package com.recursiondev.dashboard.service;
 
+import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.dto.request.WidgetRequest;
+import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.dto.response.WidgetResponse;
 import com.recursiondev.dashboard.entity.WidgetConfig;
 import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.enums.WidgetType;
+import com.recursiondev.dashboard.exception.BadRequestException;
 import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.WidgetConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +30,9 @@ class WidgetConfigServiceTest {
 
     @Mock
     private WidgetConfigRepository widgetRepository;
+
+    @Mock
+    private DashboardQueryService queryService;
 
     @InjectMocks
     private WidgetConfigService widgetService;
@@ -100,6 +106,29 @@ class WidgetConfigServiceTest {
         when(widgetRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> widgetService.getWidgetById(99L));
+    }
+
+    @Test
+    @DisplayName("getWidgetData executes DashboardQueryService using saved widget configuration")
+    void testGetWidgetDataSuccess() {
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        when(queryService.executeQuery(any(DashboardQueryRequest.class)))
+                .thenReturn(List.of(new MetricResult("Electronics", 2400.0, 4L)));
+
+        List<MetricResult> data = widgetService.getWidgetData(1L);
+
+        assertEquals(1, data.size());
+        assertEquals("Electronics", data.get(0).getGroupKey());
+        assertEquals(2400.0, data.get(0).getValue());
+    }
+
+    @Test
+    @DisplayName("getWidgetData throws BadRequestException when widget has no datasetId")
+    void testGetWidgetDataMissingDatasetId() {
+        sampleWidget.setDatasetId("   ");
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+
+        assertThrows(BadRequestException.class, () -> widgetService.getWidgetData(1L));
     }
 
     @Test

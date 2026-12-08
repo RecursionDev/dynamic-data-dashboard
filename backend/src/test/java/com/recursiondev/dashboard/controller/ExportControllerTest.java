@@ -59,6 +59,10 @@ class ExportControllerTest {
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"dataset-sales-q4.csv\""))
                 .andExpect(content().bytes(csvBytes));
+
+        mockMvc.perform(get("/api/exports/datasets/sales-q4/csv"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(csvBytes));
     }
 
     @Test
