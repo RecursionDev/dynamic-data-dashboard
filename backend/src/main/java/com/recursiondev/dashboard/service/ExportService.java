@@ -41,7 +41,7 @@ public class ExportService {
     }
 
     /**
-     * Exports all records of a dataset as a UTF-8 CSV byte array.
+     * Exports all records of a dataset as a UTF-8 CSV byte array with formula-injection protection.
      */
     public byte[] exportDatasetToCsv(String datasetId) {
         List<DatasetRecordResponse> records = fetchDatasetRecordsOrThrow(datasetId);
@@ -52,16 +52,28 @@ public class ExportService {
             appendCsvRow(
                     csv,
                     record.getId(),
-                    record.getDatasetId(),
-                    record.getDimension(),
-                    record.getSecondaryDimension(),
-                    record.getMetricName(),
+                    protectFormula(record.getDatasetId()),
+                    protectFormula(record.getDimension()),
+                    protectFormula(record.getSecondaryDimension()),
+                    protectFormula(record.getMetricName()),
                     record.getMetricValue(),
                     formatDate(record.getRecordDate()),
                     formatDate(record.getCreatedAt())
             );
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Alias compatible with /api/exports endpoint including UTF-8 BOM for spreadsheet tools.
+     */
+    public byte[] exportDatasetCsv(String datasetId) {
+        byte[] csvBytes = exportDatasetToCsv(datasetId);
+        byte[] bom = "\uFEFF".getBytes(StandardCharsets.UTF_8);
+        byte[] combined = new byte[bom.length + csvBytes.length];
+        System.arraycopy(bom, 0, combined, 0, bom.length);
+        System.arraycopy(csvBytes, 0, combined, bom.length, csvBytes.length);
+        return combined;
     }
 
     /**
@@ -104,7 +116,7 @@ public class ExportService {
         appendCsvRow(csv, (Object[]) QUERY_HEADERS);
 
         for (MetricResult result : results) {
-            appendCsvRow(csv, result.getGroupKey(), result.getValue(), result.getCount());
+            appendCsvRow(csv, protectFormula(result.getGroupKey()), result.getValue(), result.getCount());
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -195,6 +207,16 @@ public class ExportService {
             csv.append(escapeCsv(values[i]));
         }
         csv.append('\n');
+    }
+
+    private String protectFormula(String text) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        if ("=+-@\t\r".indexOf(text.charAt(0)) >= 0) {
+            return "'" + text;
+        }
+        return text;
     }
 
     private String escapeCsv(Object value) {

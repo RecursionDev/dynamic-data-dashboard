@@ -3,6 +3,7 @@ package com.recursiondev.dashboard.controller;
 import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.service.ExportService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
@@ -17,8 +18,9 @@ import java.nio.charset.StandardCharsets;
  * REST endpoints for exporting dataset records and aggregated query results as CSV or Excel files.
  */
 @RestController
-@RequestMapping("/api/export")
+@RequestMapping({"/api/export", "/api/exports"})
 @Tag(name = "Export", description = "Export datasets and dashboard query results to CSV and Excel")
+@SecurityRequirement(name = "bearerAuth")
 public class ExportController {
 
     private static final MediaType CSV_MEDIA_TYPE = new MediaType("text", "csv", StandardCharsets.UTF_8);
