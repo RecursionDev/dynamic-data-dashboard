@@ -4,6 +4,7 @@ package com.recursiondev.dashboard.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.recursiondev.dashboard.entity.User;
 import com.recursiondev.dashboard.entity.Workspace;
@@ -30,6 +31,7 @@ public class WorkspaceService {
         this.dashboardRepository = dashboardRepository;
     }
 
+    // 1. Create workspace
     public Workspace createWorkspace(
             String name,
             String description,
@@ -47,16 +49,21 @@ public class WorkspaceService {
         return workspaceRepository.save(workspace);
     }
 
+    // 2. Get all workspaces belonging to a user
     public List<Workspace> getAllWorkspaces(String email) {
+
         return workspaceRepository.findByOwnerEmail(email);
     }
 
+    // 3. Get workspace by ID
     public Workspace getWorkspaceById(Long id, String email) {
+
         return workspaceRepository.findByIdAndOwnerEmail(id, email)
                 .orElseThrow(() ->
                         new EntityNotFoundException("Workspace not found"));
     }
 
+    // 4. Update workspace
     public Workspace updateWorkspace(
             Long id,
             String name,
@@ -74,7 +81,9 @@ public class WorkspaceService {
 
         return workspaceRepository.save(workspace);
     }
-    
+
+    // 5. Delete workspace
+    @Transactional
     public void deleteWorkspace(Long id, String email) {
 
         Workspace workspace = workspaceRepository
@@ -83,8 +92,10 @@ public class WorkspaceService {
                         new EntityNotFoundException(
                                 "Workspace not found or access denied"));
 
+        // Check whether the workspace contains dashboards
         boolean hasDashboards = !dashboardRepository
-                .findByWorkspaceIdAndWorkspaceOwnerEmail(id, email)
+                .findByWorkspace_IdAndWorkspace_Owner_Email(
+                        id, email)
                 .isEmpty();
 
         if (hasDashboards) {

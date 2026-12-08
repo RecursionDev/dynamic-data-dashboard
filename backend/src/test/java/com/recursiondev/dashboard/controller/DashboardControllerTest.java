@@ -8,14 +8,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.List;
-import org.springframework.test.util.ReflectionTestUtils;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.recursiondev.dashboard.dto.request.DashboardRequest;
 import com.recursiondev.dashboard.entity.Dashboard;
 import com.recursiondev.dashboard.entity.Workspace;
 import com.recursiondev.dashboard.security.JwtService;
@@ -47,17 +49,17 @@ class DashboardControllerTest {
         dashboard.setTitle(title);
         dashboard.setDescription("Testing dashboard");
         dashboard.setWorkspace(workspace);
+        dashboard.setWorkspaceId(5L);
 
         return dashboard;
     }
-
     @Test
     void testCreateDashboard() throws Exception {
 
         Dashboard dashboard = createDashboard("User A Dashboard");
 
         when(dashboardService.createDashboard(
-                any(Dashboard.class), eq(5L), eq("usera@test.com")))
+                any(DashboardRequest.class), eq(5L), eq("usera@test.com")))
                 .thenReturn(dashboard);
 
         mockMvc.perform(post("/api/dashboards/workspace/5")
@@ -75,7 +77,7 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.workspaceId").value(5));
 
         verify(dashboardService).createDashboard(
-                any(Dashboard.class), eq(5L), eq("usera@test.com"));
+                any(DashboardRequest.class), eq(5L), eq("usera@test.com"));
     }
 
     @Test
@@ -118,7 +120,7 @@ class DashboardControllerTest {
     void testUpdateDashboard() throws Exception {
 
         when(dashboardService.updateDashboard(
-                eq(6L), any(Dashboard.class), eq("usera@test.com")))
+                eq(6L), any(DashboardRequest.class), eq("usera@test.com")))
                 .thenReturn(createDashboard("Updated Dashboard"));
 
         mockMvc.perform(put("/api/dashboards/6")
