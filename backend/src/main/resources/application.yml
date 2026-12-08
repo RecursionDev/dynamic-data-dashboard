@@ -4,7 +4,7 @@ spring:
 
   datasource:
     # Override DB_URL when PostgreSQL is not running on localhost:5432.
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/dashboard_db}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/database_db}
     username: ${DB_USERNAME:postgres}
     # Keep credentials outside Git. Set DB_PASSWORD in your IntelliJ run configuration.
     password: ${DB_PASSWORD}
