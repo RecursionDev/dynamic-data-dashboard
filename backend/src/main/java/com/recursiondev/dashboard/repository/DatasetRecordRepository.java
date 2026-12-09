@@ -1,30 +1,41 @@
-
 package com.recursiondev.dashboard.repository;
 
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
 @Repository
-public interface DatasetRecordRepository extends
-        JpaRepository<DatasetRecord, Long>,
-        JpaSpecificationExecutor<DatasetRecord> {
+public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Long>, JpaSpecificationExecutor<DatasetRecord> {
 
-    // Retrieve all records belonging to a dataset
     List<DatasetRecord> findByDatasetId(String datasetId);
 
-    // Retrieve records sorted by date: newest first
-    List<DatasetRecord> findByDatasetIdOrderByRecordDateDesc(String datasetId);
+    Page<DatasetRecord> findByDatasetId(String datasetId, Pageable pageable);
 
-    // Count records belonging to a dataset
+    @Query("""
+            SELECT r FROM DatasetRecord r
+            WHERE r.datasetId = :datasetId
+              AND (
+                   LOWER(COALESCE(r.dimension, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(COALESCE(r.secondaryDimension, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(COALESCE(r.metricName, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+            """)
+    Page<DatasetRecord> searchByDatasetId(
+            @Param("datasetId") String datasetId,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
     long countByDatasetId(String datasetId);
 
-    // Delete all records belonging to a dataset
     void deleteByDatasetId(String datasetId);
 
     @Query("""

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
+import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.exception.BadRequestException;
 import com.recursiondev.dashboard.exception.GlobalExceptionHandler;
 import com.recursiondev.dashboard.service.DatasetService;
@@ -123,6 +124,18 @@ class DatasetControllerTest {
         mockMvc.perform(get("/api/datasets/sales-q4/records"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1));
+
+        PagedResponse<DatasetRecordResponse> paged = new PagedResponse<>(List.of(sampleRecord), 0, 10, 1L, 1, true);
+        when(datasetService.getRecordsByDatasetIdPaged("sales-q4", "North", 0, 10)).thenReturn(paged);
+
+        mockMvc.perform(get("/api/datasets/sales-q4/records/paged")
+                        .param("search", "North")
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].dimension").value("North"));
 
         mockMvc.perform(get("/api/datasets/sales-q4/count"))
                 .andExpect(status().isOk())

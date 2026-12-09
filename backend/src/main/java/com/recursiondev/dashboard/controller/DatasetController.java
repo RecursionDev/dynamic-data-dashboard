@@ -4,6 +4,7 @@ import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.ApiResponse;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
+import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.service.DatasetService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -74,6 +75,18 @@ public class DatasetController {
     ) {
         List<DatasetRecordResponse> responses = datasetService.getRecordsByDatasetId(datasetId);
         return ResponseEntity.ok(ApiResponse.success("Records retrieved successfully", responses));
+    }
+
+    @GetMapping("/{datasetId}/records/paged")
+    @Operation(summary = "Get paginated and optionally filtered records for a dataset")
+    public ResponseEntity<ApiResponse<PagedResponse<DatasetRecordResponse>>> getRecordsPaged(
+            @PathVariable String datasetId,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        PagedResponse<DatasetRecordResponse> paged = datasetService.getRecordsByDatasetIdPaged(datasetId, search, page, size);
+        return ResponseEntity.ok(ApiResponse.success("Paged records retrieved successfully", paged));
     }
 
     @GetMapping("/{datasetId}/count")

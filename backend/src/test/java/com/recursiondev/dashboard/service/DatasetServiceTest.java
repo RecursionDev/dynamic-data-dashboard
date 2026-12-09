@@ -3,6 +3,7 @@ package com.recursiondev.dashboard.service;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
+import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.exception.BadRequestException;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
@@ -12,6 +13,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.nio.charset.StandardCharsets;
@@ -149,6 +153,26 @@ class DatasetServiceTest {
 
         assertEquals(1, responses.size());
         assertEquals("ds-1", responses.get(0).getDatasetId());
+    }
+
+    @Test
+    @DisplayName("getRecordsByDatasetIdPaged returns paginated records with optional search")
+    void testGetRecordsByDatasetIdPaged() {
+        Page<DatasetRecord> pageResult = new PageImpl<>(List.of(
+                new DatasetRecord(1L, "ds-1", "North", "revenue", 100.0, null, null)
+        ));
+        when(recordRepository.findByDatasetId(eq("ds-1"), any(Pageable.class))).thenReturn(pageResult);
+        when(recordRepository.searchByDatasetId(eq("ds-1"), eq("north"), any(Pageable.class))).thenReturn(pageResult);
+
+        PagedResponse<DatasetRecordResponse> plainPage = datasetService.getRecordsByDatasetIdPaged("ds-1", null, 0, 10);
+        assertEquals(1, plainPage.totalElements());
+
+        PagedResponse<DatasetRecordResponse> filteredPage = datasetService.getRecordsByDatasetIdPaged("ds-1", "north", 0, 10);
+        assertEquals(1, filteredPage.totalElements());
+        assertEquals("North", filteredPage.content().get(0).getDimension());
+
+        assertThrows(BadRequestException.class,
+                () -> datasetService.getRecordsByDatasetIdPaged("ds-1", null, -1, 10));
     }
 
     @Test

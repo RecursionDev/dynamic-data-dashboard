@@ -4,10 +4,15 @@ import com.recursiondev.dashboard.config.CacheConfig;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
+import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.exception.BadRequestException;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -113,6 +118,28 @@ public class DatasetService {
         return recordRepository.findByDatasetId(datasetId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<DatasetRecordResponse> getRecordsByDatasetIdPaged(
+            String datasetId,
+            String search,
+            int page,
+            int size
+    ) {
+        if (datasetId == null || datasetId.isBlank()) {
+            throw new BadRequestException("datasetId must not be blank");
+        }
+        if (page < 0 || size <= 0) {
+            throw new BadRequestException("page must be >= 0 and size must be > 0");
+        }
+
+        Pageable pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "id"));
+        Page<DatasetRecord> resultPage = (search == null || search.isBlank())
+                ? recordRepository.findByDatasetId(datasetId.trim(), pageable)
+                : recordRepository.searchByDatasetId(datasetId.trim(), search.trim(), pageable);
+
+        return PagedResponse.from(resultPage.map(this::toResponse));
     }
 
     @Transactional(readOnly = true)
