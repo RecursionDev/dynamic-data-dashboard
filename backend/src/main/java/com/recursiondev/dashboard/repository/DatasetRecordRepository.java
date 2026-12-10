@@ -39,6 +39,27 @@ public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Lo
     void deleteByDatasetId(String datasetId);
 
     @Query("""
+            SELECT DISTINCT r.dimension FROM DatasetRecord r
+            WHERE r.datasetId = :datasetId AND r.dimension IS NOT NULL AND TRIM(r.dimension) <> ''
+            ORDER BY r.dimension ASC
+            """)
+    List<String> findDistinctDimensionsByDatasetId(@Param("datasetId") String datasetId);
+
+    @Query("""
+            SELECT DISTINCT r.metricName FROM DatasetRecord r
+            WHERE r.datasetId = :datasetId AND r.metricName IS NOT NULL AND TRIM(r.metricName) <> ''
+            ORDER BY r.metricName ASC
+            """)
+    List<String> findDistinctMetricNamesByDatasetId(@Param("datasetId") String datasetId);
+
+    @Query("""
+            SELECT DISTINCT r.secondaryDimension FROM DatasetRecord r
+            WHERE r.datasetId = :datasetId AND r.secondaryDimension IS NOT NULL AND TRIM(r.secondaryDimension) <> ''
+            ORDER BY r.secondaryDimension ASC
+            """)
+    List<String> findDistinctSecondaryDimensionsByDatasetId(@Param("datasetId") String datasetId);
+
+    @Query("""
             SELECT new com.recursiondev.dashboard.dto.response.DatasetSummaryResponse(
                 r.datasetId,
                 COUNT(r),

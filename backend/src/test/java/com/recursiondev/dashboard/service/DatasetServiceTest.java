@@ -2,10 +2,12 @@ package com.recursiondev.dashboard.service;
 
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
+import com.recursiondev.dashboard.dto.response.DatasetSchemaResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
 import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.exception.BadRequestException;
+import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -140,6 +142,26 @@ class DatasetServiceTest {
         assertEquals("ds-1", summaries.get(0).datasetId());
         assertEquals(12L, summaries.get(0).recordCount());
         assertEquals(3400.0, summaries.get(0).totalValue());
+    }
+
+    @Test
+    @DisplayName("getDatasetSchema returns distinct metadata or throws 404 when missing")
+    void testGetDatasetSchema() {
+        when(recordRepository.countByDatasetId("ds-1")).thenReturn(5L);
+        when(recordRepository.findDistinctDimensionsByDatasetId("ds-1")).thenReturn(List.of("North", "South"));
+        when(recordRepository.findDistinctMetricNamesByDatasetId("ds-1")).thenReturn(List.of("revenue"));
+        when(recordRepository.findDistinctSecondaryDimensionsByDatasetId("ds-1")).thenReturn(List.of("Q4"));
+
+        DatasetSchemaResponse schema = datasetService.getDatasetSchema("ds-1");
+
+        assertEquals("ds-1", schema.datasetId());
+        assertEquals(5L, schema.recordCount());
+        assertEquals(List.of("North", "South"), schema.dimensions());
+        assertEquals(List.of("revenue"), schema.metricNames());
+        assertEquals(List.of("Q4"), schema.secondaryDimensions());
+
+        when(recordRepository.countByDatasetId("missing")).thenReturn(0L);
+        assertThrows(ResourceNotFoundException.class, () -> datasetService.getDatasetSchema("missing"));
     }
 
     @Test

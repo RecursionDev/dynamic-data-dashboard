@@ -3,10 +3,12 @@ package com.recursiondev.dashboard.service;
 import com.recursiondev.dashboard.config.CacheConfig;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
+import com.recursiondev.dashboard.dto.response.DatasetSchemaResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
 import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.exception.BadRequestException;
+import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
@@ -111,6 +113,26 @@ public class DatasetService {
     @Transactional(readOnly = true)
     public List<DatasetSummaryResponse> getDatasetSummaries() {
         return recordRepository.findDatasetSummaries();
+    }
+
+    @Transactional(readOnly = true)
+    public DatasetSchemaResponse getDatasetSchema(String datasetId) {
+        if (datasetId == null || datasetId.isBlank()) {
+            throw new BadRequestException("datasetId must not be blank");
+        }
+        String trimmedId = datasetId.trim();
+        long count = recordRepository.countByDatasetId(trimmedId);
+        if (count == 0) {
+            throw new ResourceNotFoundException("Dataset not found with id: " + trimmedId);
+        }
+
+        return new DatasetSchemaResponse(
+                trimmedId,
+                count,
+                recordRepository.findDistinctDimensionsByDatasetId(trimmedId),
+                recordRepository.findDistinctMetricNamesByDatasetId(trimmedId),
+                recordRepository.findDistinctSecondaryDimensionsByDatasetId(trimmedId)
+        );
     }
 
     @Transactional(readOnly = true)

@@ -3,6 +3,7 @@ package com.recursiondev.dashboard.controller;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.ApiResponse;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
+import com.recursiondev.dashboard.dto.response.DatasetSchemaResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
 import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.service.DatasetService;
@@ -35,6 +36,15 @@ public class DatasetController {
     public ResponseEntity<ApiResponse<List<DatasetSummaryResponse>>> getDatasetSummaries() {
         List<DatasetSummaryResponse> summaries = datasetService.getDatasetSummaries();
         return ResponseEntity.ok(ApiResponse.success("Dataset summaries retrieved successfully", summaries));
+    }
+
+    @GetMapping("/{datasetId}/schema")
+    @Operation(summary = "Retrieve distinct dimensions, metric names, and secondary dimensions for a dataset")
+    public ResponseEntity<ApiResponse<DatasetSchemaResponse>> getDatasetSchema(
+            @PathVariable String datasetId
+    ) {
+        DatasetSchemaResponse schema = datasetService.getDatasetSchema(datasetId);
+        return ResponseEntity.ok(ApiResponse.success("Dataset schema retrieved successfully", schema));
     }
 
     @PostMapping("/records")

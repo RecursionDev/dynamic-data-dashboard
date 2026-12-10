@@ -3,10 +3,12 @@ package com.recursiondev.dashboard.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
+import com.recursiondev.dashboard.dto.response.DatasetSchemaResponse;
 import com.recursiondev.dashboard.dto.response.DatasetSummaryResponse;
 import com.recursiondev.dashboard.dto.response.PagedResponse;
 import com.recursiondev.dashboard.exception.BadRequestException;
 import com.recursiondev.dashboard.exception.GlobalExceptionHandler;
+import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.service.DatasetService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,6 +72,25 @@ class DatasetControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].datasetId").value("sales-q4"))
                 .andExpect(jsonPath("$.data[0].recordCount").value(10));
+    }
+
+    @Test
+    @DisplayName("GET /api/datasets/{id}/schema: Returns distinct schema fields or 404")
+    void testGetDatasetSchema() throws Exception {
+        DatasetSchemaResponse schema = new DatasetSchemaResponse(
+                "sales-q4", 3L, List.of("North", "South"), List.of("revenue"), List.of("Q4")
+        );
+        when(datasetService.getDatasetSchema("sales-q4")).thenReturn(schema);
+        when(datasetService.getDatasetSchema("missing"))
+                .thenThrow(new ResourceNotFoundException("Dataset not found with id: missing"));
+
+        mockMvc.perform(get("/api/datasets/sales-q4/schema"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.dimensions.length()").value(2))
+                .andExpect(jsonPath("$.data.metricNames[0]").value("revenue"));
+
+        mockMvc.perform(get("/api/datasets/missing/schema"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
