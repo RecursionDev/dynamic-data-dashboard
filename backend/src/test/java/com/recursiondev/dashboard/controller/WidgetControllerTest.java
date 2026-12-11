@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -134,6 +135,28 @@ class WidgetControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].groupKey").value("North"))
                 .andExpect(jsonPath("$.data[0].value").value(5000.0));
+    }
+
+    @Test
+    @DisplayName("Batch dashboard widget endpoints: /dashboard/{id}/data, /count, DELETE")
+    void testDashboardBatchWidgetEndpoints() throws Exception {
+        when(widgetService.getDashboardWidgetsData(5L))
+                .thenReturn(Map.of(1L, List.of(new MetricResult("North", 5000.0, 3L))));
+        when(widgetService.countWidgetsByDashboard(5L)).thenReturn(1L);
+        doNothing().when(widgetService).deleteWidgetsByDashboard(5L);
+
+        mockMvc.perform(get("/api/widgets/dashboard/5/data"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data['1'][0].groupKey").value("North"));
+
+        mockMvc.perform(get("/api/widgets/dashboard/5/count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(1));
+
+        mockMvc.perform(delete("/api/widgets/dashboard/5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Dashboard widgets deleted successfully"));
     }
 
     @Test

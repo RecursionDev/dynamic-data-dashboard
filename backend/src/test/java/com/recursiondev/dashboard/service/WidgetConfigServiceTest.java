@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -129,6 +130,28 @@ class WidgetConfigServiceTest {
         when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
 
         assertThrows(BadRequestException.class, () -> widgetService.getWidgetData(1L));
+    }
+
+    @Test
+    @DisplayName("getDashboardWidgetsData batch executes queries and supports count/delete by dashboard")
+    void testDashboardBatchWidgetOperations() {
+        WidgetConfig noDatasetWidget = new WidgetConfig(
+                2L, "Blank Widget", WidgetType.KPI_CARD, 10L, null, null, "metricValue", AggregationType.COUNT
+        );
+        when(widgetRepository.findByDashboardId(10L)).thenReturn(List.of(sampleWidget, noDatasetWidget));
+        when(queryService.executeQuery(any(DashboardQueryRequest.class)))
+                .thenReturn(List.of(new MetricResult("Electronics", 2400.0, 4L)));
+
+        Map<Long, List<MetricResult>> batch = widgetService.getDashboardWidgetsData(10L);
+        assertEquals(2, batch.size());
+        assertEquals(1, batch.get(1L).size());
+        assertTrue(batch.get(2L).isEmpty());
+
+        when(widgetRepository.countByDashboardId(10L)).thenReturn(2L);
+        assertEquals(2L, widgetService.countWidgetsByDashboard(10L));
+
+        widgetService.deleteWidgetsByDashboard(10L);
+        verify(widgetRepository).deleteByDashboardId(10L);
     }
 
     @Test

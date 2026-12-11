@@ -145,6 +145,16 @@ class DatasetServiceTest {
     }
 
     @Test
+    @DisplayName("getAllDatasetIds returns distinct IDs from repository")
+    void testGetAllDatasetIds() {
+        when(recordRepository.findDistinctDatasetIds()).thenReturn(List.of("ds-1", "ds-2"));
+
+        List<String> ids = datasetService.getAllDatasetIds();
+
+        assertEquals(List.of("ds-1", "ds-2"), ids);
+    }
+
+    @Test
     @DisplayName("getDatasetSchema returns distinct metadata or throws 404 when missing")
     void testGetDatasetSchema() {
         when(recordRepository.countByDatasetId("ds-1")).thenReturn(5L);

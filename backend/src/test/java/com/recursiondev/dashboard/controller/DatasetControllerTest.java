@@ -75,6 +75,18 @@ class DatasetControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/datasets/ids: Should return distinct dataset IDs")
+    void testGetAllDatasetIds() throws Exception {
+        when(datasetService.getAllDatasetIds()).thenReturn(List.of("sales-q4", "users-2026"));
+
+        mockMvc.perform(get("/api/datasets/ids"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0]").value("sales-q4"));
+    }
+
+    @Test
     @DisplayName("GET /api/datasets/{id}/schema: Returns distinct schema fields or 404")
     void testGetDatasetSchema() throws Exception {
         DatasetSchemaResponse schema = new DatasetSchemaResponse(

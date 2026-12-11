@@ -49,7 +49,7 @@ public class DashboardQueryService {
      * @param request the dashboard query specification
      * @return list of MetricResult containing grouped keys, aggregated values, and record counts
      */
-    @Cacheable(value = CacheConfig.QUERY_CACHE, key = "#request.datasetId + '-' + #request.groupByField + '-' + #request.metricField + '-' + #request.aggregationType + '-' + #request.filterField + '-' + #request.filterValue + '-' + #request.minMetricValue + '-' + #request.maxMetricValue + '-' + #request.sortOrder + '-' + #request.limit")
+    @Cacheable(value = CacheConfig.QUERY_CACHE, key = "#request.datasetId + '-' + #request.groupByField + '-' + #request.metricField + '-' + #request.aggregationType + '-' + #request.filterField + '-' + #request.filterValue + '-' + #request.minMetricValue + '-' + #request.maxMetricValue + '-' + #request.startDate + '-' + #request.endDate + '-' + #request.sortOrder + '-' + #request.limit")
     public List<MetricResult> executeQuery(DashboardQueryRequest request) {
         if (request == null) {
             throw new BadRequestException("DashboardQueryRequest cannot be null");
@@ -79,6 +79,12 @@ public class DashboardQueryService {
         }
         if (request.getMaxMetricValue() != null) {
             predicates.add(cb.lessThanOrEqualTo(root.get(metricField), request.getMaxMetricValue()));
+        }
+        if (request.getStartDate() != null) {
+            predicates.add(cb.greaterThanOrEqualTo(root.get("recordDate"), request.getStartDate()));
+        }
+        if (request.getEndDate() != null) {
+            predicates.add(cb.lessThanOrEqualTo(root.get("recordDate"), request.getEndDate()));
         }
 
         cq.where(cb.and(predicates.toArray(new Predicate[0])));
@@ -162,6 +168,14 @@ public class DashboardQueryService {
                 throw new BadRequestException("Invalid sortOrder: '" + request.getSortOrder()
                         + "'. Must be ASC or DESC.");
             }
+        }
+        if (request.getStartDate() != null && request.getEndDate() != null
+                && request.getStartDate().isAfter(request.getEndDate())) {
+            throw new BadRequestException("startDate cannot be after endDate");
+        }
+        if (request.getMinMetricValue() != null && request.getMaxMetricValue() != null
+                && request.getMinMetricValue() > request.getMaxMetricValue()) {
+            throw new BadRequestException("minMetricValue cannot be greater than maxMetricValue");
         }
     }
 

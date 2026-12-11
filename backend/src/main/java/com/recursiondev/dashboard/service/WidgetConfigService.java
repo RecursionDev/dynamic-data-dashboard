@@ -12,7 +12,10 @@ import com.recursiondev.dashboard.repository.WidgetConfigRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -55,20 +58,34 @@ public class WidgetConfigService {
         if (widget.getDatasetId() == null || widget.getDatasetId().isBlank()) {
             throw new BadRequestException("Widget " + id + " does not have a datasetId configured");
         }
+        return executeWidgetQuery(widget);
+    }
 
-        DashboardQueryRequest queryRequest = new DashboardQueryRequest();
-        queryRequest.setDatasetId(widget.getDatasetId());
-        queryRequest.setGroupByField(widget.getGroupByField());
-        queryRequest.setMetricField(
-                widget.getMetricField() != null && !widget.getMetricField().isBlank()
-                        ? widget.getMetricField()
-                        : "metricValue"
-        );
-        queryRequest.setAggregationType(
-                widget.getAggregationType() != null ? widget.getAggregationType() : AggregationType.SUM
-        );
+    /**
+     * Batch-loads aggregated query data for every configured widget on a dashboard.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, List<MetricResult>> getDashboardWidgetsData(Long dashboardId) {
+        List<WidgetConfig> widgets = widgetRepository.findByDashboardId(dashboardId);
+        Map<Long, List<MetricResult>> resultsByWidgetId = new LinkedHashMap<>();
 
-        return queryService.executeQuery(queryRequest);
+        for (WidgetConfig widget : widgets) {
+            if (widget.getDatasetId() == null || widget.getDatasetId().isBlank()) {
+                resultsByWidgetId.put(widget.getId(), Collections.emptyList());
+            } else {
+                resultsByWidgetId.put(widget.getId(), executeWidgetQuery(widget));
+            }
+        }
+        return resultsByWidgetId;
+    }
+
+    @Transactional(readOnly = true)
+    public long countWidgetsByDashboard(Long dashboardId) {
+        return widgetRepository.countByDashboardId(dashboardId);
+    }
+
+    public void deleteWidgetsByDashboard(Long dashboardId) {
+        widgetRepository.deleteByDashboardId(dashboardId);
     }
 
     public WidgetResponse updateWidget(Long id, WidgetRequest request) {
@@ -91,6 +108,21 @@ public class WidgetConfigService {
             throw new ResourceNotFoundException("Widget not found with ID: " + id);
         }
         widgetRepository.deleteById(id);
+    }
+
+    private List<MetricResult> executeWidgetQuery(WidgetConfig widget) {
+        DashboardQueryRequest queryRequest = new DashboardQueryRequest();
+        queryRequest.setDatasetId(widget.getDatasetId());
+        queryRequest.setGroupByField(widget.getGroupByField());
+        queryRequest.setMetricField(
+                widget.getMetricField() != null && !widget.getMetricField().isBlank()
+                        ? widget.getMetricField()
+                        : "metricValue"
+        );
+        queryRequest.setAggregationType(
+                widget.getAggregationType() != null ? widget.getAggregationType() : AggregationType.SUM
+        );
+        return queryService.executeQuery(queryRequest);
     }
 
     private WidgetConfig findWidgetOrThrow(Long id) {

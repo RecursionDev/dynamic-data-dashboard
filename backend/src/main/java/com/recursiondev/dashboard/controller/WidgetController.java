@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/widgets")
@@ -44,6 +45,33 @@ public class WidgetController {
     ) {
         List<WidgetResponse> responses = widgetService.getWidgetsByDashboardId(dashboardId);
         return ResponseEntity.ok(ApiResponse.success("Widgets retrieved successfully", responses));
+    }
+
+    @GetMapping("/dashboard/{dashboardId}/data")
+    @Operation(summary = "Batch execute queries for all widgets on a dashboard")
+    public ResponseEntity<ApiResponse<Map<Long, List<MetricResult>>>> getDashboardWidgetsData(
+            @PathVariable Long dashboardId
+    ) {
+        Map<Long, List<MetricResult>> data = widgetService.getDashboardWidgetsData(dashboardId);
+        return ResponseEntity.ok(ApiResponse.success("Dashboard widgets data retrieved successfully", data));
+    }
+
+    @GetMapping("/dashboard/{dashboardId}/count")
+    @Operation(summary = "Count widgets configured on a dashboard")
+    public ResponseEntity<ApiResponse<Long>> countWidgetsByDashboard(
+            @PathVariable Long dashboardId
+    ) {
+        long count = widgetService.countWidgetsByDashboard(dashboardId);
+        return ResponseEntity.ok(ApiResponse.success("Widget count retrieved successfully", count));
+    }
+
+    @DeleteMapping("/dashboard/{dashboardId}")
+    @Operation(summary = "Delete all widgets belonging to a dashboard")
+    public ResponseEntity<ApiResponse<Void>> deleteWidgetsByDashboard(
+            @PathVariable Long dashboardId
+    ) {
+        widgetService.deleteWidgetsByDashboard(dashboardId);
+        return ResponseEntity.ok(ApiResponse.success("Dashboard widgets deleted successfully", null));
     }
 
     @GetMapping("/{id}")

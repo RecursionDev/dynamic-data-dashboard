@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -247,5 +248,53 @@ class DashboardQueryServiceTest {
         assertTrue(schema.containsKey("allowedGroupFields"));
         assertTrue(schema.containsKey("allowedMetricFields"));
         assertTrue(schema.containsKey("allowedAggregationTypes"));
+    }
+
+    @Test
+    @DisplayName("Date-range filtering includes only records within startDate and endDate")
+    void testDateRangeFiltering() {
+        recordRepository.save(new DatasetRecord(
+                null, "dated-ds", "Jan", "revenue", 100.0, null, LocalDateTime.of(2026, 1, 15, 10, 0)
+        ));
+        recordRepository.save(new DatasetRecord(
+                null, "dated-ds", "Feb", "revenue", 250.0, null, LocalDateTime.of(2026, 2, 15, 10, 0)
+        ));
+        recordRepository.save(new DatasetRecord(
+                null, "dated-ds", "Mar", "revenue", 500.0, null, LocalDateTime.of(2026, 3, 15, 10, 0)
+        ));
+
+        DashboardQueryRequest request = new DashboardQueryRequest();
+        request.setDatasetId("dated-ds");
+        request.setGroupByField("dimension");
+        request.setMetricField("metricValue");
+        request.setAggregationType(AggregationType.SUM);
+        request.setStartDate(LocalDateTime.of(2026, 2, 1, 0, 0));
+        request.setEndDate(LocalDateTime.of(2026, 2, 28, 23, 59));
+
+        List<MetricResult> results = queryService.executeQuery(request);
+
+        assertEquals(1, results.size());
+        assertEquals("Feb", results.get(0).getGroupKey());
+        assertEquals(250.0, results.get(0).getValue());
+    }
+
+    @Test
+    @DisplayName("Validation: startDate after endDate or minMetricValue greater than maxMetricValue rejected")
+    void testInvalidRangeBoundsRejected() {
+        DashboardQueryRequest badDates = new DashboardQueryRequest();
+        badDates.setDatasetId("sales-2024");
+        badDates.setAggregationType(AggregationType.SUM);
+        badDates.setStartDate(LocalDateTime.of(2026, 5, 1, 0, 0));
+        badDates.setEndDate(LocalDateTime.of(2026, 4, 1, 0, 0));
+
+        assertThrows(BadRequestException.class, () -> queryService.executeQuery(badDates));
+
+        DashboardQueryRequest badMetrics = new DashboardQueryRequest();
+        badMetrics.setDatasetId("sales-2024");
+        badMetrics.setAggregationType(AggregationType.SUM);
+        badMetrics.setMinMetricValue(500.0);
+        badMetrics.setMaxMetricValue(100.0);
+
+        assertThrows(BadRequestException.class, () -> queryService.executeQuery(badMetrics));
     }
 }
