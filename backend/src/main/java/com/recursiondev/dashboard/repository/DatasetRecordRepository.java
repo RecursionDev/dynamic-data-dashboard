@@ -1,3 +1,4 @@
+
 package com.recursiondev.dashboard.repository;
 
 import com.recursiondev.dashboard.entity.DatasetRecord;
@@ -9,12 +10,20 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Long>, JpaSpecificationExecutor<DatasetRecord> {
+public interface DatasetRecordRepository extends
+        JpaRepository<DatasetRecord, Long>,
+        JpaSpecificationExecutor<DatasetRecord> {
 
+    // Retrieve all records belonging to a dataset
     List<DatasetRecord> findByDatasetId(String datasetId);
 
+    // Retrieve records sorted by date: newest first
+    List<DatasetRecord> findByDatasetIdOrderByRecordDateDesc(String datasetId);
+
+    // Count records belonging to a dataset
     long countByDatasetId(String datasetId);
 
+    // Delete all records belonging to a dataset
     void deleteByDatasetId(String datasetId);
 
     @Query("SELECT DISTINCT d.datasetId FROM DatasetRecord d")
