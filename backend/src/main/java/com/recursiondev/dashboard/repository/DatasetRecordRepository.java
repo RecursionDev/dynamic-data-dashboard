@@ -19,5 +19,5 @@ public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Lo
 
     @Query("SELECT DISTINCT d.datasetId FROM DatasetRecord d")
     List<String> findDistinctDatasetIds();
-
+    List<DatasetRecord> findByDatasetIdOrderByRecordDateDesc(String datasetId);
 }
