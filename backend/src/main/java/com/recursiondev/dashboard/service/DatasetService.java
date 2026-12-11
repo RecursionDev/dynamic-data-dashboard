@@ -80,4 +80,7 @@ public class DatasetService {
                 record.getCreatedAt()
         );
     }
+    public List<String> getAllDatasetIds() {
+        return recordRepository.findDistinctDatasetIds();
+    }
 }

@@ -62,4 +62,13 @@ public class DatasetController {
         datasetService.deleteDataset(datasetId);
         return ResponseEntity.ok(ApiResponse.success("Dataset deleted successfully", null));
     }
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<String>>> getAllDatasetIds() {
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Dataset IDs retrieved successfully",
+                        datasetService.getAllDatasetIds()
+                )
+        );
+    }
 }
