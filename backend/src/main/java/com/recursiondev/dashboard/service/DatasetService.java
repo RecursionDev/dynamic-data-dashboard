@@ -116,6 +116,11 @@ public class DatasetService {
     }
 
     @Transactional(readOnly = true)
+    public List<String> getAllDatasetIds() {
+        return recordRepository.findDistinctDatasetIds();
+    }
+
+    @Transactional(readOnly = true)
     public DatasetSchemaResponse getDatasetSchema(String datasetId) {
         if (datasetId == null || datasetId.isBlank()) {
             throw new BadRequestException("datasetId must not be blank");

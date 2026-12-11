@@ -38,6 +38,9 @@ public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Lo
 
     void deleteByDatasetId(String datasetId);
 
+    @Query("SELECT DISTINCT d.datasetId FROM DatasetRecord d ORDER BY d.datasetId ASC")
+    List<String> findDistinctDatasetIds();
+
     @Query("""
             SELECT DISTINCT r.dimension FROM DatasetRecord r
             WHERE r.datasetId = :datasetId AND r.dimension IS NOT NULL AND TRIM(r.dimension) <> ''

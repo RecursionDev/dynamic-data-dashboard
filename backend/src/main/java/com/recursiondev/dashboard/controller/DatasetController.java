@@ -38,6 +38,14 @@ public class DatasetController {
         return ResponseEntity.ok(ApiResponse.success("Dataset summaries retrieved successfully", summaries));
     }
 
+    @GetMapping("/ids")
+    @Operation(summary = "List all distinct dataset IDs")
+    public ResponseEntity<ApiResponse<List<String>>> getAllDatasetIds() {
+        return ResponseEntity.ok(
+                ApiResponse.success("Dataset IDs retrieved successfully", datasetService.getAllDatasetIds())
+        );
+    }
+
     @GetMapping("/{datasetId}/schema")
     @Operation(summary = "Retrieve distinct dimensions, metric names, and secondary dimensions for a dataset")
     public ResponseEntity<ApiResponse<DatasetSchemaResponse>> getDatasetSchema(
