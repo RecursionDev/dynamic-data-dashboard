@@ -1,13 +1,18 @@
-
 package com.recursiondev.dashboard.service;
 
 import com.recursiondev.dashboard.config.CacheConfig;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
+import com.recursiondev.dashboard.entity.Workspace;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
 
+import jakarta.persistence.EntityNotFoundException;
+
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,107 +24,289 @@ import java.util.stream.Collectors;
 public class DatasetService {
 
     private final DatasetRecordRepository recordRepository;
+    private final AccessService accessService;
 
-    public DatasetService(DatasetRecordRepository recordRepository) {
+    public DatasetService(
+            DatasetRecordRepository recordRepository,
+            AccessService accessService) {
+
         this.recordRepository = recordRepository;
+        this.accessService = accessService;
+    }
+
+    // Get authenticated user's email
+
+    private String getCurrentUserEmail() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext()
+                        .getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || "anonymousUser".equals(
+                authentication.getName())) {
+
+            throw new AccessDeniedException(
+                    "Authentication required");
+        }
+
+        return authentication.getName();
+    }
+
+    // Verify workspace ownership
+
+    private Workspace verifyWorkspace(Long workspaceId) {
+
+        if (workspaceId == null || workspaceId <= 0) {
+            throw new IllegalArgumentException(
+                    "Valid workspaceId is required");
+        }
+
+        return accessService.verifyWorkspaceAccess(
+                workspaceId,
+                getCurrentUserEmail()
+        );
     }
 
     // Create a single dataset record
+
     @CacheEvict(
-            value = {CacheConfig.QUERY_CACHE, CacheConfig.METRIC_CACHE},
+            value = {
+                    CacheConfig.QUERY_CACHE,
+                    CacheConfig.METRIC_CACHE
+            },
             allEntries = true
     )
-    public DatasetRecordResponse createRecord(DatasetRecordRequest request) {
+    public DatasetRecordResponse createRecord(
+            DatasetRecordRequest request) {
+
+        Workspace workspace =
+                verifyWorkspace(request.getWorkspaceId());
+
         DatasetRecord entity = toEntity(request);
-        DatasetRecord saved = recordRepository.save(entity);
+
+        entity.setWorkspace(workspace);
+
+        DatasetRecord saved =
+                recordRepository.save(entity);
+
         return toResponse(saved);
     }
 
     // Create multiple dataset records
+
     @CacheEvict(
-            value = {CacheConfig.QUERY_CACHE, CacheConfig.METRIC_CACHE},
+            value = {
+                    CacheConfig.QUERY_CACHE,
+                    CacheConfig.METRIC_CACHE
+            },
             allEntries = true
     )
     public List<DatasetRecordResponse> createRecordsBulk(
             List<DatasetRecordRequest> requests) {
 
+        if (requests == null || requests.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Dataset records cannot be empty");
+        }
+
+        Long workspaceId =
+                requests.get(0).getWorkspaceId();
+
+        Workspace workspace =
+                verifyWorkspace(workspaceId);
+
         List<DatasetRecord> entities = requests.stream()
-                .map(this::toEntity)
+                .map(request -> {
+
+                    if (!workspaceId.equals(
+                            request.getWorkspaceId())) {
+
+                        throw new IllegalArgumentException(
+                                "All records must belong "
+                                        + "to the same workspace");
+                    }
+
+                    DatasetRecord record = toEntity(request);
+
+                    record.setWorkspace(workspace);
+
+                    return record;
+                })
                 .collect(Collectors.toList());
 
-        List<DatasetRecord> saved = recordRepository.saveAll(entities);
-
-        return saved.stream()
+        return recordRepository.saveAll(entities)
+                .stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
-    // Get records by dataset ID
+    // Get records belonging to a workspace and dataset
+
     @Transactional(readOnly = true)
-    public List<DatasetRecordResponse> getRecordsByDatasetId(String datasetId) {
-        return recordRepository.findByDatasetId(datasetId).stream()
+    public List<DatasetRecordResponse> getRecordsByDatasetId(
+            String datasetId, Long workspaceId) {
+
+        verifyWorkspace(workspaceId);
+
+        return recordRepository
+                .findByDatasetIdAndWorkspaceId(
+                        datasetId, workspaceId)
+                .stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
-    // Count records
+    // Count dataset records
+
     @Transactional(readOnly = true)
-    public long countRecords(String datasetId) {
-        return recordRepository.countByDatasetId(datasetId);
+    public long countRecords(
+            String datasetId, Long workspaceId) {
+
+        verifyWorkspace(workspaceId);
+
+        return recordRepository
+                .countByDatasetIdAndWorkspaceId(
+                        datasetId, workspaceId);
     }
 
     // Delete an entire dataset
+
     @CacheEvict(
-            value = {CacheConfig.QUERY_CACHE, CacheConfig.METRIC_CACHE},
+            value = {
+                    CacheConfig.QUERY_CACHE,
+                    CacheConfig.METRIC_CACHE
+            },
             allEntries = true
     )
-    public void deleteDataset(String datasetId) {
-        recordRepository.deleteByDatasetId(datasetId);
+    public void deleteDataset(
+            String datasetId, Long workspaceId) {
+
+        verifyWorkspace(workspaceId);
+
+        if (!recordRepository
+                .existsByDatasetIdAndWorkspaceId(
+                        datasetId, workspaceId)) {
+
+            throw new EntityNotFoundException(
+                    "Dataset not found");
+        }
+
+        recordRepository
+                .deleteByDatasetIdAndWorkspaceId(
+                        datasetId, workspaceId);
     }
 
     // Delete an individual dataset record
+
     @CacheEvict(
-            value = {CacheConfig.QUERY_CACHE, CacheConfig.METRIC_CACHE},
+            value = {
+                    CacheConfig.QUERY_CACHE,
+                    CacheConfig.METRIC_CACHE
+            },
             allEntries = true
     )
-    public void deleteRecord(Long recordId) {
+    public void deleteRecord(
+            Long recordId, Long workspaceId) {
 
-        DatasetRecord record = recordRepository.findById(recordId)
+        verifyWorkspace(workspaceId);
+
+        DatasetRecord record = recordRepository
+                .findByIdAndWorkspaceId(
+                        recordId, workspaceId)
                 .orElseThrow(() ->
-                        new RuntimeException("Dataset record not found.")
-                );
+                        new EntityNotFoundException(
+                                "Dataset record not found"));
 
         recordRepository.delete(record);
     }
 
+    // Get all dataset IDs in a workspace
+
+    @Transactional(readOnly = true)
+    public List<String> getAllDatasetIds(
+            Long workspaceId) {
+
+        verifyWorkspace(workspaceId);
+
+        return recordRepository
+                .findDistinctDatasetIdsByWorkspaceId(
+                        workspaceId);
+    }
+
+    // Get records sorted by date
+
+    @Transactional(readOnly = true)
+    public List<DatasetRecord> getRecordsSortedByDate(
+            String datasetId, Long workspaceId) {
+
+        verifyWorkspace(workspaceId);
+
+        return recordRepository
+                .findByDatasetIdAndWorkspaceIdOrderByRecordDateDesc(
+                        datasetId, workspaceId);
+    }
+
+    // Check whether a dataset exists in a workspace
+
+    @Transactional(readOnly = true)
+    public boolean datasetExists(
+            String datasetId, Long workspaceId) {
+
+        verifyWorkspace(workspaceId);
+
+        return recordRepository
+                .existsByDatasetIdAndWorkspaceId(
+                        datasetId, workspaceId);
+    }
+
     // Convert request into entity
-    private DatasetRecord toEntity(DatasetRecordRequest req) {
+
+    private DatasetRecord toEntity(
+            DatasetRecordRequest request) {
+
+        if (request.getDatasetId() == null
+                || request.getDatasetId().isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Dataset ID is required");
+        }
+
+        if (request.getMetricValue() == null
+                || !Double.isFinite(
+                request.getMetricValue())) {
+
+            throw new IllegalArgumentException(
+                    "Valid metric value is required");
+        }
 
         DatasetRecord record = new DatasetRecord();
 
-        record.setDatasetId(req.getDatasetId());
-        record.setDimension(req.getDimension());
+        record.setDatasetId(request.getDatasetId());
+
+        record.setDimension(request.getDimension());
 
         record.setMetricName(
-                req.getMetricName() != null
-                        ? req.getMetricName()
+                request.getMetricName() != null
+                        ? request.getMetricName()
                         : "value"
         );
 
-        record.setMetricValue(
-                req.getMetricValue() != null
-                        ? req.getMetricValue()
-                        : 0.0
-        );
+        record.setMetricValue(request.getMetricValue());
 
-        record.setSecondaryDimension(req.getSecondaryDimension());
-        record.setRecordDate(req.getRecordDate());
+        record.setSecondaryDimension(
+                request.getSecondaryDimension());
+
+        record.setRecordDate(request.getRecordDate());
 
         return record;
     }
 
     // Convert entity into response
-    private DatasetRecordResponse toResponse(DatasetRecord record) {
+
+    private DatasetRecordResponse toResponse(
+            DatasetRecord record) {
 
         return new DatasetRecordResponse(
                 record.getId(),
@@ -132,13 +319,4 @@ public class DatasetService {
                 record.getCreatedAt()
         );
     }
-    public List<String> getAllDatasetIds() {
-        return recordRepository.findDistinctDatasetIds();
-    }
-
-    public List<DatasetRecord> getRecordsSortedByDate(String datasetId) {
-        return recordRepository
-                .findByDatasetIdOrderByRecordDateDesc(datasetId);
-    }
- main
 }
