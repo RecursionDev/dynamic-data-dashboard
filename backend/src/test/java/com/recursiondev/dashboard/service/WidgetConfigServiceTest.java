@@ -11,7 +11,6 @@ import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.WidgetConfigRepository;
 import com.recursiondev.dashboard.repository.DashboardRepository;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -60,14 +60,14 @@ class WidgetConfigServiceTest {
                                 email,
                                 null,
                                 List.of(
-                                        new SimpleGrantedAuthority(
-                                                "ROLE_USER"))
+                                        new SimpleGrantedAuthority("ROLE_USER")
+                                )
                         ));
 
         Workspace workspace = new Workspace();
 
-        org.springframework.test.util.ReflectionTestUtils
-                .setField(workspace, "id", 1L);
+        // Set workspace ID without using setId()
+        ReflectionTestUtils.setField(workspace, "id", 1L);
 
         dashboard = new Dashboard();
         dashboard.setId(10L);
@@ -116,6 +116,8 @@ class WidgetConfigServiceTest {
                 .thenReturn(true);
     }
 
+    // Test 1: Create widget
+
     @Test
     void testCreateWidget() {
 
@@ -135,6 +137,8 @@ class WidgetConfigServiceTest {
                 response.getTitle());
     }
 
+    // Test 2: Get widgets by dashboard ID
+
     @Test
     void testGetWidgetsByDashboardId() {
 
@@ -149,6 +153,8 @@ class WidgetConfigServiceTest {
         assertEquals(1, responses.size());
     }
 
+    // Test 3: Get widget by ID
+
     @Test
     void testGetWidgetById() {
 
@@ -162,6 +168,8 @@ class WidgetConfigServiceTest {
 
         assertEquals(1L, response.getId());
     }
+
+    // Test 4: Update widget
 
     @Test
     void testUpdateWidget() {
@@ -188,6 +196,8 @@ class WidgetConfigServiceTest {
                 response.getTitle());
     }
 
+    // Test 5: Delete widget
+
     @Test
     void testDeleteWidget() {
 
@@ -201,6 +211,8 @@ class WidgetConfigServiceTest {
         verify(widgetRepository).delete(sampleWidget);
     }
 
+    // Test 6: Widget not found
+
     @Test
     void testWidgetNotFound() {
 
@@ -211,6 +223,8 @@ class WidgetConfigServiceTest {
                 ResourceNotFoundException.class,
                 () -> widgetService.getWidgetById(99L));
     }
+
+    // Test 7: Unauthorized dashboard access
 
     @Test
     void testUnauthorizedDashboardAccess() {
@@ -228,6 +242,8 @@ class WidgetConfigServiceTest {
         verify(widgetRepository, never())
                 .save(any(WidgetConfig.class));
     }
+
+    // Test 8: Unauthorized dataset access
 
     @Test
     void testUnauthorizedDatasetAccess() {
@@ -248,6 +264,8 @@ class WidgetConfigServiceTest {
                 .save(any(WidgetConfig.class));
     }
 
+    // Test 9: Unauthorized widget deletion
+
     @Test
     void testUnauthorizedWidgetDeletion() {
 
@@ -266,6 +284,8 @@ class WidgetConfigServiceTest {
         verify(widgetRepository, never())
                 .delete(any(WidgetConfig.class));
     }
+
+    // Test 10: Unauthorized widget update
 
     @Test
     void testUnauthorizedWidgetUpdate() {
