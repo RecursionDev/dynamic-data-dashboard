@@ -104,6 +104,17 @@ public class DatasetController {
                 )
         );
     }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<String>>> getAllDatasetIds() {
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Dataset IDs retrieved successfully",
+                        datasetService.getAllDatasetIds()
+                )
+        );
+    }
+
     @DeleteMapping("/records/{recordId}")
     public ResponseEntity<ApiResponse<Void>> deleteRecord(
             @PathVariable Long recordId

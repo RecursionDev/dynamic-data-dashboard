@@ -132,10 +132,13 @@ public class DatasetService {
                 record.getCreatedAt()
         );
     }
+    public List<String> getAllDatasetIds() {
+        return recordRepository.findDistinctDatasetIds();
+    }
 
     public List<DatasetRecord> getRecordsSortedByDate(String datasetId) {
         return recordRepository
                 .findByDatasetIdOrderByRecordDateDesc(datasetId);
     }
-
+ main
 }
