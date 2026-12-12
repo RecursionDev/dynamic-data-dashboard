@@ -6,11 +6,15 @@ import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.exception.BadRequestException;
+
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.*;
+
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,176 +24,435 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class DashboardQueryService {
 
-    public static final Set<String> ALLOWED_GROUP_FIELDS = Collections.unmodifiableSet(
-            new LinkedHashSet<>(Arrays.asList("dimension", "metricName", "secondaryDimension", "datasetId"))
-    );
+    public static final Set<String> ALLOWED_GROUP_FIELDS =
+            Set.of(
+                    "dimension",
+                    "metricName",
+                    "secondaryDimension",
+                    "datasetId"
+            );
 
-    public static final Set<String> ALLOWED_METRIC_FIELDS = Collections.unmodifiableSet(
-            new LinkedHashSet<>(Arrays.asList("metricValue", "id"))
-    );
+    public static final Set<String> ALLOWED_METRIC_FIELDS =
+            Set.of("metricValue", "id");
 
-    public static final Set<String> ALLOWED_FILTER_FIELDS = Collections.unmodifiableSet(
-            new LinkedHashSet<>(Arrays.asList("dimension", "metricName", "secondaryDimension", "datasetId"))
-    );
+    public static final Set<String> ALLOWED_FILTER_FIELDS =
+            Set.of(
+                    "dimension",
+                    "metricName",
+                    "secondaryDimension",
+                    "datasetId"
+            );
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final EntityManager entityManager;
+    private final AccessService accessService;
+    private final CacheManager cacheManager;
 
-    public DashboardQueryService() {
-    }
+    public DashboardQueryService(
+            EntityManager entityManager,
+            AccessService accessService,
+            CacheManager cacheManager) {
 
-    public DashboardQueryService(EntityManager entityManager) {
         this.entityManager = entityManager;
+        this.accessService = accessService;
+        this.cacheManager = cacheManager;
     }
 
-    /**
-     * Executes a dynamic aggregation query on DatasetRecord using JPA Criteria API.
-     * Results are cached by query parameters to minimize database load.
-     *
-     * @param request the dashboard query specification
-     * @return list of MetricResult containing grouped keys, aggregated values, and record counts
-     */
-    @Cacheable(value = CacheConfig.QUERY_CACHE, key = "#request.datasetId + '-' + #request.groupByField + '-' + #request.metricField + '-' + #request.aggregationType + '-' + #request.filterField + '-' + #request.filterValue + '-' + #request.minMetricValue + '-' + #request.maxMetricValue + '-' + #request.sortOrder + '-' + #request.limit")
-    public List<MetricResult> executeQuery(DashboardQueryRequest request) {
-        if (request == null) {
-            throw new BadRequestException("DashboardQueryRequest cannot be null");
-        }
+    // Authorize request before accessing cache
+
+    public List<MetricResult> executeQuery(
+            DashboardQueryRequest request) {
 
         validateRequest(request);
 
-        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
-        Root<DatasetRecord> root = cq.from(DatasetRecord.class);
+        accessService.verifyWorkspaceAccess(
+                request.getWorkspaceId());
 
-        // 1. Build Filter Predicates (WHERE clause)
-        List<Predicate> predicates = new ArrayList<>();
-        predicates.add(cb.equal(root.get("datasetId"), request.getDatasetId()));
+        SimpleKey cacheKey = new SimpleKey(
+                request.getWorkspaceId(),
+                request.getDatasetId(),
+                request.getGroupByField(),
+                request.getMetricField(),
+                request.getAggregationType(),
+                request.getFilterField(),
+                request.getFilterValue(),
+                request.getMinMetricValue(),
+                request.getMaxMetricValue(),
+                request.getSortOrder(),
+                request.getLimit()
+        );
 
-        if (request.getFilterField() != null && !request.getFilterField().isBlank()
-                && request.getFilterValue() != null && !request.getFilterValue().isBlank()) {
-            predicates.add(cb.equal(root.get(request.getFilterField()), request.getFilterValue()));
+        Cache cache = cacheManager.getCache(
+                CacheConfig.QUERY_CACHE);
+
+        if (cache == null) {
+            return executeDatabaseQuery(request);
         }
 
-        String metricField = (request.getMetricField() != null && !request.getMetricField().isBlank())
-                ? request.getMetricField()
-                : "metricValue";
+        List<MetricResult> results = cache.get(
+                cacheKey,
+                () -> executeDatabaseQuery(request)
+        );
+
+        // Return copies to protect cached results
+
+        return results.stream()
+                .map(result -> new MetricResult(
+                        result.getGroupKey(),
+                        result.getValue(),
+                        result.getCount()
+                ))
+                .toList();
+    }
+
+    // Execute dynamic Criteria API query
+
+    private List<MetricResult> executeDatabaseQuery(
+            DashboardQueryRequest request) {
+
+        CriteriaBuilder cb =
+                entityManager.getCriteriaBuilder();
+
+        CriteriaQuery<Object[]> cq =
+                cb.createQuery(Object[].class);
+
+        Root<DatasetRecord> root =
+                cq.from(DatasetRecord.class);
+
+        List<Predicate> predicates = new ArrayList<>();
+
+        // Mandatory workspace isolation
+
+        predicates.add(
+                cb.equal(
+                        root.get("workspace").get("id"),
+                        request.getWorkspaceId()
+                )
+        );
+
+        // Dataset filtering
+
+        predicates.add(
+                cb.equal(
+                        root.get("datasetId"),
+                        request.getDatasetId()
+                )
+        );
+
+        // Optional dynamic filtering
+
+        if (hasText(request.getFilterField())
+                && request.getFilterValue() != null) {
+
+            predicates.add(
+                    cb.equal(
+                            root.get(request.getFilterField()),
+                            request.getFilterValue()
+                    )
+            );
+        }
+
+        String metricField =
+                hasText(request.getMetricField())
+                        ? request.getMetricField()
+                        : "metricValue";
+
+        // Numeric metric expression
+
+        Expression<Double> numericMetric =
+                root.get(metricField).as(Double.class);
+
+        // Minimum value filter
 
         if (request.getMinMetricValue() != null) {
-            predicates.add(cb.greaterThanOrEqualTo(root.get(metricField), request.getMinMetricValue()));
+
+            predicates.add(
+                    cb.ge(
+                            numericMetric,
+                            request.getMinMetricValue()
+                    )
+            );
         }
+
+        // Maximum value filter
+
         if (request.getMaxMetricValue() != null) {
-            predicates.add(cb.lessThanOrEqualTo(root.get(metricField), request.getMaxMetricValue()));
+
+            predicates.add(
+                    cb.le(
+                            numericMetric,
+                            request.getMaxMetricValue()
+                    )
+            );
         }
 
-        cq.where(cb.and(predicates.toArray(new Predicate[0])));
+        cq.where(
+                cb.and(predicates.toArray(new Predicate[0]))
+        );
 
-        // 2. Build Aggregation Expression
-        Expression<? extends Number> aggExpression = buildAggregationExpression(cb, root, request.getAggregationType(), metricField);
+        // Build aggregation
 
-        // 3. GROUP BY and Selection
-        boolean hasGroupBy = request.getGroupByField() != null && !request.getGroupByField().isBlank();
-        if (hasGroupBy) {
-            Path<String> groupPath = root.get(request.getGroupByField());
-            cq.multiselect(groupPath, aggExpression, cb.count(root));
+        Expression<? extends Number> aggregation =
+                buildAggregationExpression(
+                        cb,
+                        root,
+                        request.getAggregationType(),
+                        metricField
+                );
+
+        // Dynamic GROUP BY
+
+        if (hasText(request.getGroupByField())) {
+
+            Path<String> groupPath =
+                    root.get(request.getGroupByField());
+
+            cq.multiselect(
+                    groupPath,
+                    aggregation,
+                    cb.count(root)
+            );
+
             cq.groupBy(groupPath);
 
-            // Sorting
-            if ("ASC".equalsIgnoreCase(request.getSortOrder())) {
-                cq.orderBy(cb.asc(aggExpression));
+            // Dynamic sorting
+
+            if ("ASC".equalsIgnoreCase(
+                    request.getSortOrder())) {
+
+                cq.orderBy(
+                        cb.asc(aggregation),
+                        cb.asc(groupPath)
+                );
+
             } else {
-                cq.orderBy(cb.desc(aggExpression));
+
+                cq.orderBy(
+                        cb.desc(aggregation),
+                        cb.asc(groupPath)
+                );
             }
+
         } else {
-            // Global aggregation across the entire dataset without group by
-            cq.multiselect(cb.literal("TOTAL"), aggExpression, cb.count(root));
+
+            // KPI / total aggregation
+
+            cq.multiselect(
+                    cb.literal("TOTAL"),
+                    aggregation,
+                    cb.count(root)
+            );
         }
 
-        // 4. Execute Query with pagination / limit
-        TypedQuery<Object[]> typedQuery = entityManager.createQuery(cq);
-        if (request.getLimit() != null && request.getLimit() > 0) {
-            typedQuery.setMaxResults(request.getLimit());
-        }
+        TypedQuery<Object[]> query =
+                entityManager.createQuery(cq);
 
-        List<Object[]> rows = typedQuery.getResultList();
+        // Limit results
+
+        query.setMaxResults(
+                request.getLimit() != null
+                        ? request.getLimit()
+                        : 1000
+        );
+
+        List<Object[]> rows = query.getResultList();
+
         List<MetricResult> results = new ArrayList<>();
 
         for (Object[] row : rows) {
-            String groupKey = row[0] != null ? row[0].toString() : "UNKNOWN";
-            Double value = 0.0;
-            if (row[1] != null && row[1] instanceof Number) {
-                value = ((Number) row[1]).doubleValue();
-            }
-            Long count = 0L;
-            if (row.length > 2 && row[2] != null && row[2] instanceof Number) {
-                count = ((Number) row[2]).longValue();
-            }
-            results.add(new MetricResult(groupKey, value, count));
+
+            String groupKey =
+                    row[0] != null
+                            ? row[0].toString()
+                            : "UNKNOWN";
+
+            double value =
+                    row[1] instanceof Number number
+                            ? number.doubleValue()
+                            : 0.0;
+
+            long count =
+                    row[2] instanceof Number number
+                            ? number.longValue()
+                            : 0L;
+
+            results.add(
+                    new MetricResult(
+                            groupKey,
+                            value,
+                            count
+                    )
+            );
         }
 
         return results;
     }
 
-    /**
-     * Strict allow-list security validation to prevent SQL injection or invalid attribute queries.
-     */
-    public void validateRequest(DashboardQueryRequest request) {
-        if (request.getDatasetId() == null || request.getDatasetId().isBlank()) {
-            throw new BadRequestException("datasetId must not be blank");
+    // SUM, COUNT, AVG, MIN and MAX
+
+    private Expression<? extends Number>
+    buildAggregationExpression(
+            CriteriaBuilder cb,
+            Root<DatasetRecord> root,
+            AggregationType aggregationType,
+            String metricField) {
+
+        Path<Number> metric = root.get(metricField);
+
+        return switch (aggregationType) {
+
+            case SUM -> cb.sum(metric);
+
+            case COUNT -> cb.count(metric);
+
+            case AVG -> cb.avg(metric);
+
+            case MIN -> cb.min(metric);
+
+            case MAX -> cb.max(metric);
+        };
+    }
+
+    // Strict query validation
+
+    public void validateRequest(
+            DashboardQueryRequest request) {
+
+        if (request == null) {
+            throw new BadRequestException(
+                    "Query request is required");
         }
+
+        if (request.getWorkspaceId() == null
+                || request.getWorkspaceId() <= 0) {
+
+            throw new BadRequestException(
+                    "Valid workspaceId is required");
+        }
+
+        if (!hasText(request.getDatasetId())
+                || request.getDatasetId().length() > 100) {
+
+            throw new BadRequestException(
+                    "Valid datasetId is required");
+        }
+
         if (request.getAggregationType() == null) {
-            throw new BadRequestException("aggregationType is required");
+
+            throw new BadRequestException(
+                    "Aggregation type is required");
         }
-        if (request.getGroupByField() != null && !request.getGroupByField().isBlank()) {
-            if (!ALLOWED_GROUP_FIELDS.contains(request.getGroupByField())) {
-                throw new BadRequestException("Invalid groupByField: '" + request.getGroupByField()
-                        + "'. Allowed group fields: " + ALLOWED_GROUP_FIELDS);
-            }
+
+        // Validate GROUP BY field
+
+        if (hasText(request.getGroupByField())
+                && !ALLOWED_GROUP_FIELDS.contains(
+                request.getGroupByField())) {
+
+            throw new BadRequestException(
+                    "Invalid groupByField. Allowed: "
+                            + ALLOWED_GROUP_FIELDS);
         }
-        if (request.getMetricField() != null && !request.getMetricField().isBlank()) {
-            if (!ALLOWED_METRIC_FIELDS.contains(request.getMetricField())) {
-                throw new BadRequestException("Invalid metricField: '" + request.getMetricField()
-                        + "'. Allowed metric fields: " + ALLOWED_METRIC_FIELDS);
-            }
+
+        // Validate metric field
+
+        if (hasText(request.getMetricField())
+                && !ALLOWED_METRIC_FIELDS.contains(
+                request.getMetricField())) {
+
+            throw new BadRequestException(
+                    "Invalid metricField. Allowed: "
+                            + ALLOWED_METRIC_FIELDS);
         }
-        if (request.getFilterField() != null && !request.getFilterField().isBlank()) {
-            if (!ALLOWED_FILTER_FIELDS.contains(request.getFilterField())) {
-                throw new BadRequestException("Invalid filterField: '" + request.getFilterField()
-                        + "'. Allowed filter fields: " + ALLOWED_FILTER_FIELDS);
-            }
+
+        // Validate filter field
+
+        if (hasText(request.getFilterField())
+                && !ALLOWED_FILTER_FIELDS.contains(
+                request.getFilterField())) {
+
+            throw new BadRequestException(
+                    "Invalid filterField. Allowed: "
+                            + ALLOWED_FILTER_FIELDS);
         }
-        if (request.getSortOrder() != null && !request.getSortOrder().isBlank()) {
-            if (!request.getSortOrder().equalsIgnoreCase("ASC") && !request.getSortOrder().equalsIgnoreCase("DESC")) {
-                throw new BadRequestException("Invalid sortOrder: '" + request.getSortOrder()
-                        + "'. Must be ASC or DESC.");
-            }
+
+        if (hasText(request.getFilterField())
+                != (request.getFilterValue() != null)) {
+
+            throw new BadRequestException(
+                    "filterField and filterValue "
+                            + "must be provided together");
+        }
+
+        // Validate sorting
+
+        if (hasText(request.getSortOrder())
+                && !"ASC".equalsIgnoreCase(
+                request.getSortOrder())
+                && !"DESC".equalsIgnoreCase(
+                request.getSortOrder())) {
+
+            throw new BadRequestException(
+                    "Sort order must be ASC or DESC");
+        }
+
+        // Validate minimum and maximum
+
+        Double min = request.getMinMetricValue();
+        Double max = request.getMaxMetricValue();
+
+        if ((min != null && !Double.isFinite(min))
+                || (max != null && !Double.isFinite(max))) {
+
+            throw new BadRequestException(
+                    "Metric range must contain finite values");
+        }
+
+        if (min != null && max != null && min > max) {
+
+            throw new BadRequestException(
+                    "Minimum value cannot exceed maximum");
+        }
+
+        // Validate result limit
+
+        if (request.getLimit() != null
+                && (request.getLimit() < 1
+                || request.getLimit() > 1000)) {
+
+            throw new BadRequestException(
+                    "Limit must be between 1 and 1000");
         }
     }
 
-    private Expression<? extends Number> buildAggregationExpression(
-            CriteriaBuilder cb, Root<DatasetRecord> root, AggregationType aggregationType, String metricField) {
-        switch (aggregationType) {
-            case SUM:
-                return cb.sum(root.get(metricField));
-            case AVG:
-                return cb.avg(root.get(metricField));
-            case COUNT:
-                return cb.count(root.get(metricField));
-            case MIN:
-                return cb.min(root.get(metricField));
-            case MAX:
-                return cb.max(root.get(metricField));
-            default:
-                throw new BadRequestException("Unsupported aggregation type: " + aggregationType);
-        }
+    private boolean hasText(String value) {
+
+        return value != null && !value.isBlank();
     }
+
+    // Return allowed query fields
 
     @Cacheable(value = CacheConfig.ALLOWED_FIELDS_CACHE)
     public Map<String, Object> getAllowedFields() {
-        Map<String, Object> schema = new LinkedHashMap<>();
-        schema.put("allowedGroupFields", ALLOWED_GROUP_FIELDS);
-        schema.put("allowedMetricFields", ALLOWED_METRIC_FIELDS);
-        schema.put("allowedFilterFields", ALLOWED_FILTER_FIELDS);
-        schema.put("allowedAggregationTypes", Arrays.asList(AggregationType.values()));
+
+        Map<String, Object> schema =
+                new LinkedHashMap<>();
+
+        schema.put(
+                "allowedGroupFields",
+                ALLOWED_GROUP_FIELDS);
+
+        schema.put(
+                "allowedMetricFields",
+                ALLOWED_METRIC_FIELDS);
+
+        schema.put(
+                "allowedFilterFields",
+                ALLOWED_FILTER_FIELDS);
+
+        schema.put(
+                "allowedAggregationTypes",
+                Arrays.asList(AggregationType.values()));
+
         return schema;
     }
 }
