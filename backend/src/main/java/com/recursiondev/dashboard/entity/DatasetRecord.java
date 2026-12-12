@@ -1,18 +1,28 @@
 package com.recursiondev.dashboard.entity;
 
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "dataset_records", indexes = {
-        @Index(name = "idx_dataset_records_dataset_id", columnList = "datasetId"),
-        @Index(name = "idx_dataset_records_dimension", columnList = "dimension")
+        @Index(name = "idx_dataset_records_dataset_id",
+                columnList = "datasetId"),
+        @Index(name = "idx_dataset_records_dimension",
+                columnList = "dimension"),
+        @Index(name = "idx_dataset_workspace",
+                columnList = "workspace_id,datasetId")
 })
 public class DatasetRecord {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "workspace_id", nullable = false)
+    @JsonIgnore
+    private Workspace workspace;
 
     @Column(nullable = false, length = 100)
     private String datasetId;
@@ -37,15 +47,25 @@ public class DatasetRecord {
     public DatasetRecord() {
     }
 
-    public DatasetRecord(String datasetId, String dimension, String metricName, Double metricValue) {
+    public DatasetRecord(String datasetId,
+                         String dimension,
+                         String metricName,
+                         Double metricValue) {
+
         this.datasetId = datasetId;
         this.dimension = dimension;
         this.metricName = metricName;
         this.metricValue = metricValue;
     }
 
-    public DatasetRecord(Long id, String datasetId, String dimension, String metricName, Double metricValue,
-                         String secondaryDimension, LocalDateTime recordDate) {
+    public DatasetRecord(Long id,
+                         String datasetId,
+                         String dimension,
+                         String metricName,
+                         Double metricValue,
+                         String secondaryDimension,
+                         LocalDateTime recordDate) {
+
         this.id = id;
         this.datasetId = datasetId;
         this.dimension = dimension;
@@ -57,14 +77,17 @@ public class DatasetRecord {
 
     @PrePersist
     protected void onCreate() {
-        if (this.createdAt == null) {
-            this.createdAt = LocalDateTime.now();
+
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
         }
-        if (this.metricValue == null) {
-            this.metricValue = 0.0;
+
+        if (metricValue == null) {
+            metricValue = 0.0;
         }
-        if (this.metricName == null) {
-            this.metricName = "value";
+
+        if (metricName == null) {
+            metricName = "value";
         }
     }
 
@@ -74,6 +97,14 @@ public class DatasetRecord {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Workspace getWorkspace() {
+        return workspace;
+    }
+
+    public void setWorkspace(Workspace workspace) {
+        this.workspace = workspace;
     }
 
     public String getDatasetId() {
