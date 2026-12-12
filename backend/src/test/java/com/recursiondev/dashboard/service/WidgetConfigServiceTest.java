@@ -11,6 +11,7 @@ import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.WidgetConfigRepository;
 import com.recursiondev.dashboard.repository.DashboardRepository;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,7 +65,9 @@ class WidgetConfigServiceTest {
                         ));
 
         Workspace workspace = new Workspace();
-        workspace.setId(1L);
+
+        org.springframework.test.util.ReflectionTestUtils
+                .setField(workspace, "id", 1L);
 
         dashboard = new Dashboard();
         dashboard.setId(10L);
