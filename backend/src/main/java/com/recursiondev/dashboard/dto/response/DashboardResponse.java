@@ -1,3 +1,4 @@
+
 package com.recursiondev.dashboard.dto.response;
 
 import java.time.LocalDateTime;
@@ -11,6 +12,5 @@ public class DashboardResponse {
     private String description;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
-
-    // getters setters
+    private Long workspaceId;
 }
