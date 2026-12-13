@@ -30,7 +30,6 @@ public interface DatasetRecordRepository extends
 
     @Query("SELECT DISTINCT d.datasetId FROM DatasetRecord d")
     List<String> findDistinctDatasetIds();
-    List<DatasetRecord> findByDatasetIdOrderByRecordDateDesc(String datasetId);
     Page<DatasetRecord> findByDatasetId(
             String datasetId,
             Pageable pageable
