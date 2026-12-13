@@ -1,26 +1,28 @@
-
 package com.recursiondev.dashboard.controller;
 
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.ApiResponse;
 import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
+import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.service.DatasetService;
 
 import jakarta.validation.Valid;
-import java.util.List;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
 import org.springframework.http.HttpStatus;
-import com.recursiondev.dashboard.entity.DatasetRecord;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
+@Validated
 @RequestMapping("/api/datasets")
+@PreAuthorize("hasAnyRole('USER', 'ADMIN')")
 public class DatasetController {
 
     private final DatasetService datasetService;
@@ -30,10 +32,12 @@ public class DatasetController {
     }
 
     // Create a single dataset record
+
     @PostMapping("/records")
-    public ResponseEntity<ApiResponse<DatasetRecordResponse>> createRecord(
-            @Valid @RequestBody DatasetRecordRequest request
-    ) {
+    public ResponseEntity<ApiResponse<DatasetRecordResponse>>
+    createRecord(
+            @Valid @RequestBody DatasetRecordRequest request) {
+
         DatasetRecordResponse response =
                 datasetService.createRecord(request);
 
@@ -45,10 +49,13 @@ public class DatasetController {
     }
 
     // Create multiple dataset records
+
     @PostMapping("/records/bulk")
-    public ResponseEntity<ApiResponse<List<DatasetRecordResponse>>> createRecordsBulk(
-            @Valid @RequestBody List<DatasetRecordRequest> requests
-    ) {
+    public ResponseEntity<ApiResponse<List<DatasetRecordResponse>>>
+    createRecordsBulk(
+            @RequestBody @NotEmpty
+            List<@NotNull @Valid DatasetRecordRequest> requests) {
+
         List<DatasetRecordResponse> responses =
                 datasetService.createRecordsBulk(requests);
 
@@ -60,12 +67,16 @@ public class DatasetController {
     }
 
     // Get all records belonging to a dataset
+
     @GetMapping("/{datasetId}/records")
-    public ResponseEntity<ApiResponse<List<DatasetRecordResponse>>> getRecords(
-            @PathVariable String datasetId
-    ) {
+    public ResponseEntity<ApiResponse<List<DatasetRecordResponse>>>
+    getRecords(
+            @PathVariable String datasetId,
+            @RequestParam @Positive Long workspaceId) {
+
         List<DatasetRecordResponse> responses =
-                datasetService.getRecordsByDatasetId(datasetId);
+                datasetService.getRecordsByDatasetId(
+                        datasetId, workspaceId);
 
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -76,11 +87,14 @@ public class DatasetController {
     }
 
     // Count records in a dataset
+
     @GetMapping("/{datasetId}/count")
     public ResponseEntity<ApiResponse<Long>> countRecords(
-            @PathVariable String datasetId
-    ) {
-        long count = datasetService.countRecords(datasetId);
+            @PathVariable String datasetId,
+            @RequestParam @Positive Long workspaceId) {
+
+        long count = datasetService.countRecords(
+                datasetId, workspaceId);
 
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -91,11 +105,14 @@ public class DatasetController {
     }
 
     // Delete an entire dataset
+
     @DeleteMapping("/{datasetId}")
     public ResponseEntity<ApiResponse<Void>> deleteDataset(
-            @PathVariable String datasetId
-    ) {
-        datasetService.deleteDataset(datasetId);
+            @PathVariable String datasetId,
+            @RequestParam @Positive Long workspaceId) {
+
+        datasetService.deleteDataset(
+                datasetId, workspaceId);
 
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -105,35 +122,52 @@ public class DatasetController {
         );
     }
 
+    // Get all dataset IDs
+
     @GetMapping
-    public ResponseEntity<ApiResponse<List<String>>> getAllDatasetIds() {
+    public ResponseEntity<ApiResponse<List<String>>>
+    getAllDatasetIds(
+            @RequestParam @Positive Long workspaceId) {
+
         return ResponseEntity.ok(
                 ApiResponse.success(
                         "Dataset IDs retrieved successfully",
-                        datasetService.getAllDatasetIds()
+                        datasetService.getAllDatasetIds(
+                                workspaceId)
                 )
         );
     }
 
+    // Delete an individual record
+
     @DeleteMapping("/records/{recordId}")
     public ResponseEntity<ApiResponse<Void>> deleteRecord(
-            @PathVariable Long recordId
-    ) {
-        datasetService.deleteRecord(recordId);
+            @PathVariable Long recordId,
+            @RequestParam @Positive Long workspaceId) {
+
+        datasetService.deleteRecord(
+                recordId, workspaceId);
 
         return ResponseEntity.ok(
-                ApiResponse.success("Record deleted successfully", null)
+                ApiResponse.success(
+                        "Record deleted successfully",
+                        null
+                )
         );
     }
 
+    // Get records sorted by date
+
     @GetMapping("/{datasetId}/records/sorted")
-    public ResponseEntity<List<DatasetRecord>> getRecordsSortedByDate(
-            @PathVariable String datasetId) {
+    public ResponseEntity<List<DatasetRecord>>
+    getRecordsSortedByDate(
+            @PathVariable String datasetId,
+            @RequestParam @Positive Long workspaceId) {
 
         List<DatasetRecord> records =
-                datasetService.getRecordsSortedByDate(datasetId);
+                datasetService.getRecordsSortedByDate(
+                        datasetId, workspaceId);
 
         return ResponseEntity.ok(records);
     }
-
 }
