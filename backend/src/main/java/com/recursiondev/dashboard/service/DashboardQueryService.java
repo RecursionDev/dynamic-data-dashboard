@@ -163,6 +163,12 @@ public class DashboardQueryService {
                         + "'. Must be ASC or DESC.");
             }
         }
+        if(request.getMinMetricValue() != null &&
+                request.getMaxMetricValue() != null &&
+                request.getMinMetricValue() > request.getMaxMetricValue()) {
+            throw new BadRequestException(
+                    "minMetricValue cannot be greater than maxMetricValue");
+        }
     }
 
     private Expression<? extends Number> buildAggregationExpression(
