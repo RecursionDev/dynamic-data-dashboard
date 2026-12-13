@@ -1,25 +1,78 @@
-
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import {
   BriefcaseBusiness,
   PanelsTopLeft
 } from "lucide-react";
 
 import { DatasetContext } from "../context/DatasetContext";
+import api from "../services/api";
 import PageHeading from "../components/layout/PageHeading";
 import "./Workspaces.css";
 
 export default function Workspaces() {
   const { dashboards, workspaces, setWorkspaces } = useContext(DatasetContext);
+
   const [workspaceName, setWorkspaceName] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
 
-  const selectedWorkspace = workspaces.find(item => item.id === selectedId);
+  useEffect(() => {
+    let active = true;
 
-  function saveWorkspace(event) {
+    async function loadWorkspaces() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await api.get("/workspaces");
+        const records = Array.isArray(response.data) ? response.data : [];
+
+        if (active) {
+          setWorkspaces(records);
+          setSelectedId(currentId => {
+            const stillExists = records.some(item => item.id === currentId);
+            return stillExists ? currentId : records[0]?.id ?? null;
+          });
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err.response?.data?.message ||
+            "Unable to load workspaces. Please check your login and backend connection."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadWorkspaces();
+
+    return () => {
+      active = false;
+    };
+  }, [setWorkspaces]);
+
+  const selectedWorkspace = workspaces.find(
+    item => item.id === selectedId
+  );
+
+  const assignedDashboards = selectedWorkspace
+    ? dashboards.filter(
+        dashboard =>
+          String(dashboard.workspaceId) === String(selectedWorkspace.id)
+      )
+    : [];
+
+  async function saveWorkspace(event) {
     event.preventDefault();
+
     const cleanName = workspaceName.trim();
 
     if (!cleanName) {
@@ -27,9 +80,10 @@ export default function Workspaces() {
       return;
     }
 
-    const duplicate = workspaces.some(item =>
-      item.id !== editingId &&
-      item.name.toLowerCase() === cleanName.toLowerCase()
+    const duplicate = workspaces.some(
+      item =>
+        item.id !== editingId &&
+        item.name?.toLowerCase() === cleanName.toLowerCase()
     );
 
     if (duplicate) {
@@ -37,30 +91,44 @@ export default function Workspaces() {
       return;
     }
 
-    if (editingId) {
-      setWorkspaces(previous =>
-        previous.map(item =>
-          item.id === editingId
-            ? { ...item, name: cleanName, updatedAt: new Date().toISOString() }
-            : item
-        )
-      );
-    } else {
-      const newWorkspace = {
-        id: `workspace-${Date.now()}`,
+    setSaving(true);
+    setError("");
+
+    try {
+      const payload = {
         name: cleanName,
-        dashboardIds: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        description: ""
       };
 
-      setWorkspaces(previous => [...previous, newWorkspace]);
-      setSelectedId(newWorkspace.id);
-    }
+      if (editingId !== null) {
+        const response = await api.put(`/workspaces/${editingId}`, payload);
+        const updatedWorkspace = response.data;
 
-    setWorkspaceName("");
-    setEditingId(null);
-    setError("");
+        setWorkspaces(previous =>
+          previous.map(item =>
+            item.id === editingId ? updatedWorkspace : item
+          )
+        );
+
+        setSelectedId(updatedWorkspace.id);
+      } else {
+        const response = await api.post("/workspaces", payload);
+        const newWorkspace = response.data;
+
+        setWorkspaces(previous => [...previous, newWorkspace]);
+        setSelectedId(newWorkspace.id);
+      }
+
+      setWorkspaceName("");
+      setEditingId(null);
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        "Unable to save workspace. Please try again."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   function startEdit(workspace) {
@@ -75,39 +143,37 @@ export default function Workspaces() {
     setError("");
   }
 
-  function deleteWorkspace(id) {
-    if (!window.confirm("Delete this workspace? Its dashboards will not be deleted.")) {
+  async function deleteWorkspace(id) {
+    if (!window.confirm("Delete this workspace?")) {
       return;
     }
 
-    setWorkspaces(previous => previous.filter(item => item.id !== id));
+    setDeletingId(id);
+    setError("");
 
-    if (selectedId === id) {
-      setSelectedId(null);
+    try {
+      await api.delete(`/workspaces/${id}`);
+
+      setWorkspaces(previous =>
+        previous.filter(item => item.id !== id)
+      );
+
+      if (selectedId === id) {
+        const remaining = workspaces.filter(item => item.id !== id);
+        setSelectedId(remaining[0]?.id ?? null);
+      }
+
+      if (editingId === id) {
+        cancelEdit();
+      }
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        "Unable to delete workspace. It may contain dashboards."
+      );
+    } finally {
+      setDeletingId(null);
     }
-
-    if (editingId === id) {
-      cancelEdit();
-    }
-  }
-
-  function toggleDashboard(dashboardId) {
-    setWorkspaces(previous =>
-      previous.map(workspace => {
-        if (workspace.id !== selectedId) return workspace;
-
-        const assigned = workspace.dashboardIds || [];
-        const alreadyAssigned = assigned.includes(dashboardId);
-
-        return {
-          ...workspace,
-          dashboardIds: alreadyAssigned
-            ? assigned.filter(id => id !== dashboardId)
-            : [...assigned, dashboardId],
-          updatedAt: new Date().toISOString()
-        };
-      })
-    );
   }
 
   return (
@@ -118,7 +184,7 @@ export default function Workspaces() {
       />
 
       <section className="workspace-create-card">
-        <h3>{editingId ? "Rename workspace" : "Create a workspace"}</h3>
+        <h3>{editingId !== null ? "Rename workspace" : "Create a workspace"}</h3>
 
         <form className="workspace-create-form" onSubmit={saveWorkspace}>
           <input
@@ -129,25 +195,39 @@ export default function Workspaces() {
               setError("");
             }}
             placeholder="Enter workspace name"
-            maxLength={60}
+            maxLength={100}
+            disabled={saving}
           />
 
-          <button type="submit" className="primary-button">
-            {editingId ? "Save changes" : "Create workspace"}
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={saving}
+          >
+            {saving
+              ? "Saving..."
+              : editingId !== null
+                ? "Save changes"
+                : "Create workspace"}
           </button>
 
-          {editingId && (
+          {editingId !== null && (
             <button
               type="button"
               className="workspace-cancel-button"
               onClick={cancelEdit}
+              disabled={saving}
             >
               Cancel
             </button>
           )}
         </form>
 
-        {error && <p className="workspace-error">{error}</p>}
+        {error && (
+          <p className="workspace-error" role="alert">
+            {error}
+          </p>
+        )}
       </section>
 
       <div className="workspace-layout">
@@ -157,7 +237,11 @@ export default function Workspaces() {
             <span>{workspaces.length} total</span>
           </div>
 
-          {workspaces.length === 0 ? (
+          {loading ? (
+            <div className="workspace-empty">
+              <strong>Loading workspaces...</strong>
+            </div>
+          ) : workspaces.length === 0 ? (
             <div className="workspace-empty">
               <BriefcaseBusiness size={28} />
               <strong>No workspaces yet</strong>
@@ -165,44 +249,53 @@ export default function Workspaces() {
             </div>
           ) : (
             <div className="workspace-list">
-              {workspaces.map(workspace => (
-                <div
-                  key={workspace.id}
-                  className={`workspace-item ${selectedId === workspace.id ? "active" : ""}`}
-                >
-                  <button
-                    type="button"
-                    className="workspace-select"
-                    onClick={() => setSelectedId(workspace.id)}
-                  >
-                    <BriefcaseBusiness size={19} />
-                    <span>
-                      <strong>{workspace.name}</strong>
-                      <small>
-                        {(workspace.dashboardIds || []).length} dashboard(s)
-                      </small>
-                    </span>
-                  </button>
+              {workspaces.map(workspace => {
+                const dashboardCount = dashboards.filter(
+                  dashboard =>
+                    String(dashboard.workspaceId) === String(workspace.id)
+                ).length;
 
-                  <div className="workspace-item-actions">
+                return (
+                  <div
+                    key={workspace.id}
+                    className={`workspace-item ${
+                      selectedId === workspace.id ? "active" : ""
+                    }`}
+                  >
                     <button
                       type="button"
-                      onClick={() => startEdit(workspace)}
-                      title="Rename workspace"
+                      className="workspace-select"
+                      onClick={() => setSelectedId(workspace.id)}
                     >
-                      Edit
+                      <BriefcaseBusiness size={19} />
+                      <span>
+                        <strong>{workspace.name}</strong>
+                        <small>{dashboardCount} dashboard(s)</small>
+                      </span>
                     </button>
-                    <button
-                      type="button"
-                      className="workspace-delete"
-                      onClick={() => deleteWorkspace(workspace.id)}
-                      title="Delete workspace"
-                    >
-                      Delete
-                    </button>
+
+                    <div className="workspace-item-actions">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(workspace)}
+                        title="Rename workspace"
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        className="workspace-delete"
+                        onClick={() => deleteWorkspace(workspace.id)}
+                        disabled={deletingId === workspace.id}
+                        title="Delete workspace"
+                      >
+                        {deletingId === workspace.id ? "Deleting..." : "Delete"}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -212,7 +305,7 @@ export default function Workspaces() {
             <div className="workspace-empty workspace-details-empty">
               <BriefcaseBusiness size={28} />
               <strong>Select a workspace</strong>
-              <p>Select a workspace to view and organize its dashboards.</p>
+              <p>Select a workspace to view its dashboards.</p>
             </div>
           ) : (
             <>
@@ -220,52 +313,42 @@ export default function Workspaces() {
                 <div>
                   <h3>{selectedWorkspace.name}</h3>
                   <span>
-                    {(selectedWorkspace.dashboardIds || []).length} assigned dashboard(s)
+                    {assignedDashboards.length} assigned dashboard(s)
                   </span>
                 </div>
               </div>
 
-              {dashboards.length === 0 ? (
+              {assignedDashboards.length === 0 ? (
                 <div className="workspace-empty">
                   <PanelsTopLeft size={28} />
-                  <strong>No dashboards available</strong>
-                  <p>Create a dashboard first. It will appear here for assignment.</p>
+                  <strong>No dashboards in this workspace</strong>
+                  <p>
+                    Dashboards assigned to this workspace will appear here.
+                  </p>
                 </div>
               ) : (
                 <div className="workspace-dashboard-list">
-                  {dashboards.map(dashboard => {
-                    const assigned = (
-                      selectedWorkspace.dashboardIds || []
-                    ).includes(dashboard.id);
+                  {assignedDashboards.map(dashboard => (
+                    <div
+                      key={dashboard.id}
+                      className="workspace-dashboard-item"
+                    >
+                      <span className="workspace-dashboard-icon">
+                        <PanelsTopLeft size={18} />
+                      </span>
 
-                    return (
-                      <label
-                        key={dashboard.id}
-                        className="workspace-dashboard-item"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={assigned}
-                          onChange={() => toggleDashboard(dashboard.id)}
-                        />
+                      <span className="workspace-dashboard-info">
+                        <strong>{dashboard.name || dashboard.title}</strong>
+                        <small>
+                          {dashboard.widgets?.length || 0} components
+                        </small>
+                      </span>
 
-                        <span className="workspace-dashboard-icon">
-                          <PanelsTopLeft size={18} />
-                        </span>
-
-                        <span className="workspace-dashboard-info">
-                          <strong>{dashboard.name}</strong>
-                          <small>
-                            {dashboard.widgets?.length || 0} components
-                          </small>
-                        </span>
-
-                        <span className="workspace-assignment-status">
-                          {assigned ? "Assigned" : "Not assigned"}
-                        </span>
-                      </label>
-                    );
-                  })}
+                      <span className="workspace-assignment-status">
+                        Assigned
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </>

@@ -1,7 +1,14 @@
 
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Mail, LockKeyhole, UserRound, ArrowRight } from "lucide-react";
+import {
+  LayoutDashboard,
+  Mail,
+  LockKeyhole,
+  UserRound,
+  ArrowRight
+} from "lucide-react";
+import api from "../services/api";
 import "./Auth.css";
 
 export default function AuthPage() {
@@ -16,19 +23,55 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setMessage("");
+
+    if (isForgot) {
+      setMessage("Password reset is not available in the backend yet.");
+      return;
+    }
 
     if (isRegister && password !== confirmPassword) {
       setMessage("Passwords do not match.");
       return;
     }
 
-    setMessage(
-      "Authentication is not connected yet. This page is ready for backend integration."
-    );
+    setLoading(true);
+
+    try {
+      const endpoint = isRegister
+        ? "/auth/signup"
+        : "/auth/login";
+
+      const payload = isRegister
+        ? { username: name.trim(), email: email.trim(), password }
+        : { email: email.trim(), password };
+
+      const response = await api.post(endpoint, payload);
+      const token = response.data?.token;
+
+      if (!token) {
+        throw new Error("Authentication succeeded but no token was returned.");
+      }
+
+      localStorage.setItem("accessToken", token);
+      navigate("/", { replace: true });
+    } catch (error) {
+      console.error("Authentication error:", error);
+
+      const errorMessage =
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.message ||
+        "Something went wrong. Please try again.";
+
+      setMessage(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -64,7 +107,9 @@ export default function AuthPage() {
           </div>
         </div>
 
-        <p className="auth-copyright">DataBoard · Dynamic Data Dashboard Builder</p>
+        <p className="auth-copyright">
+          DataBoard · Dynamic Data Dashboard Builder
+        </p>
       </section>
 
       <section className="auth-form-section">
@@ -76,7 +121,11 @@ export default function AuthPage() {
 
           <div className="auth-heading">
             <h2>
-              {isForgot ? "Reset your password" : isRegister ? "Create your account" : "Welcome back"}
+              {isForgot
+                ? "Reset your password"
+                : isRegister
+                ? "Create your account"
+                : "Welcome back"}
             </h2>
             <p>
               {isForgot
@@ -158,17 +207,32 @@ export default function AuthPage() {
               </div>
             )}
 
-            {message && <div className="auth-message" role="status">{message}</div>}
+            {message && (
+              <div className="auth-message" role="alert">{message}</div>
+            )}
 
-            <button type="submit" className="auth-submit">
-              {isForgot ? "Continue" : isRegister ? "Create account" : "Sign in"}
-              <ArrowRight size={17} />
+            <button
+              type="submit"
+              className="auth-submit"
+              disabled={loading}
+            >
+              {loading
+                ? "Please wait..."
+                : isForgot
+                ? "Continue"
+                : isRegister
+                ? "Create account"
+                : "Sign in"}
+              {!loading && <ArrowRight size={17} />}
             </button>
           </form>
 
           <div className="auth-switch">
             {isForgot ? (
-              <Link to="/login"> <ArrowRight className="auth-back-icon" size={15} /> Back to sign in</Link>
+              <Link to="/login">
+                <ArrowRight className="auth-back-icon" size={15} />
+                Back to sign in
+              </Link>
             ) : isRegister ? (
               <>Already have an account? <Link to="/login">Sign in</Link></>
             ) : (
