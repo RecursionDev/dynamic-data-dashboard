@@ -1,16 +1,20 @@
 package com.recursiondev.dashboard.config;
 
 import com.recursiondev.dashboard.security.JwtAuthenticationFilter;
+import com.recursiondev.dashboard.security.SecurityExceptionHandler;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -27,19 +31,21 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtFilter) {
-        this.jwtFilter = jwtFilter;
-    }
+    private final SecurityExceptionHandler securityExceptionHandler;
 
-    // Password encryption
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtFilter,
+            SecurityExceptionHandler securityExceptionHandler) {
+
+        this.jwtFilter = jwtFilter;
+        this.securityExceptionHandler = securityExceptionHandler;
+    }
 
     @Bean
     public PasswordEncoder passwordEncoder() {
 
         return new BCryptPasswordEncoder();
     }
-
-    // Spring Security configuration
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -60,15 +66,20 @@ public class SecurityConfig {
                         )
                 )
 
-                .authorizeHttpRequests(auth -> auth
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(
+                                securityExceptionHandler
+                        )
+                        .accessDeniedHandler(
+                                securityExceptionHandler
+                        )
+                )
 
-                        // Public authentication endpoints
+                .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers(
                                 "/api/auth/**"
                         ).permitAll()
-
-                        // Public Swagger documentation
 
                         .requestMatchers(
                                 "/swagger-ui/**",
@@ -77,12 +88,8 @@ public class SecurityConfig {
                                 "/v3/api-docs/**"
                         ).permitAll()
 
-                        // Protect all remaining endpoints
-
                         .anyRequest().authenticated()
                 )
-
-                // JWT authentication filter
 
                 .addFilterBefore(
                         jwtFilter,
@@ -91,8 +98,6 @@ public class SecurityConfig {
 
         return http.build();
     }
-
-    // CORS configuration for React frontend
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
@@ -117,8 +122,6 @@ public class SecurityConfig {
         ));
 
         configuration.setAllowedHeaders(List.of("*"));
-
-        // Allow frontend to access download headers
 
         configuration.setExposedHeaders(List.of(
                 "Authorization",
