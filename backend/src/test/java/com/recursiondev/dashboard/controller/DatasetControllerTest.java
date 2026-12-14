@@ -61,13 +61,13 @@ class DatasetControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/datasets: Should return dataset summaries")
+    @DisplayName("GET /api/datasets/summaries: Should return workspace dataset summaries")
     void testGetDatasetSummaries() throws Exception {
-        when(datasetService.getDatasetSummaries()).thenReturn(List.of(
+        when(datasetService.getDatasetSummaries(1L)).thenReturn(List.of(
                 new DatasetSummaryResponse("sales-q4", 10L, 12500.0)
         ));
 
-        mockMvc.perform(get("/api/datasets"))
+        mockMvc.perform(get("/api/datasets/summaries").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].datasetId").value("sales-q4"))
@@ -75,11 +75,11 @@ class DatasetControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/datasets/ids: Should return distinct dataset IDs")
+    @DisplayName("GET /api/datasets: Should return distinct dataset IDs")
     void testGetAllDatasetIds() throws Exception {
-        when(datasetService.getAllDatasetIds()).thenReturn(List.of("sales-q4", "users-2026"));
+        when(datasetService.getAllDatasetIds(1L)).thenReturn(List.of("sales-q4", "users-2026"));
 
-        mockMvc.perform(get("/api/datasets/ids"))
+        mockMvc.perform(get("/api/datasets").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.length()").value(2))
@@ -92,16 +92,16 @@ class DatasetControllerTest {
         DatasetSchemaResponse schema = new DatasetSchemaResponse(
                 "sales-q4", 3L, List.of("North", "South"), List.of("revenue"), List.of("Q4")
         );
-        when(datasetService.getDatasetSchema("sales-q4")).thenReturn(schema);
-        when(datasetService.getDatasetSchema("missing"))
+        when(datasetService.getDatasetSchema("sales-q4", 1L)).thenReturn(schema);
+        when(datasetService.getDatasetSchema("missing", 1L))
                 .thenThrow(new ResourceNotFoundException("Dataset not found with id: missing"));
 
-        mockMvc.perform(get("/api/datasets/sales-q4/schema"))
+        mockMvc.perform(get("/api/datasets/sales-q4/schema").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.dimensions.length()").value(2))
                 .andExpect(jsonPath("$.data.metricNames[0]").value("revenue"));
 
-        mockMvc.perform(get("/api/datasets/missing/schema"))
+        mockMvc.perform(get("/api/datasets/missing/schema").param("workspaceId", "1"))
                 .andExpect(status().isNotFound());
     }
 
@@ -109,6 +109,7 @@ class DatasetControllerTest {
     @DisplayName("POST /api/datasets/records: Should create record with 201 Created")
     void testCreateRecord() throws Exception {
         DatasetRecordRequest request = new DatasetRecordRequest("sales-q4", "North", "revenue", 1250.0);
+        request.setWorkspaceId(1L);
         when(datasetService.createRecord(any(DatasetRecordRequest.class))).thenReturn(sampleRecord);
 
         mockMvc.perform(post("/api/datasets/records")
@@ -126,9 +127,11 @@ class DatasetControllerTest {
                 "file", "sales.csv", "text/csv",
                 "dimension,metricName,metricValue\nNorth,revenue,1250\n".getBytes(StandardCharsets.UTF_8)
         );
-        when(datasetService.importCsv(eq("sales-q4"), any())).thenReturn(List.of(sampleRecord));
+        when(datasetService.importCsv(eq("sales-q4"), eq(1L), any())).thenReturn(List.of(sampleRecord));
 
-        mockMvc.perform(multipart("/api/datasets/sales-q4/import-csv").file(file))
+        mockMvc.perform(multipart("/api/datasets/sales-q4/import-csv")
+                        .file(file)
+                        .param("workspaceId", "1"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("CSV imported successfully"))
@@ -139,29 +142,32 @@ class DatasetControllerTest {
     @DisplayName("POST /api/datasets/{id}/import-csv: Should return 400 Bad Request for invalid CSV")
     void testImportCsvInvalid() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "bad.csv", "text/csv", new byte[0]);
-        when(datasetService.importCsv(eq("sales-q4"), any()))
+        when(datasetService.importCsv(eq("sales-q4"), eq(1L), any()))
                 .thenThrow(new BadRequestException("CSV file must not be empty"));
 
-        mockMvc.perform(multipart("/api/datasets/sales-q4/import-csv").file(file))
+        mockMvc.perform(multipart("/api/datasets/sales-q4/import-csv")
+                        .file(file)
+                        .param("workspaceId", "1"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("CSV file must not be empty"));
     }
 
     @Test
-    @DisplayName("GET /api/datasets/{id}/records & count & DELETE: Should return expected responses")
+    @DisplayName("GET /api/datasets/{id}/records, paged, count & DELETE: Should return expected responses")
     void testGetCountAndDelete() throws Exception {
-        when(datasetService.getRecordsByDatasetId("sales-q4")).thenReturn(List.of(sampleRecord));
-        when(datasetService.countRecords("sales-q4")).thenReturn(1L);
-        doNothing().when(datasetService).deleteDataset("sales-q4");
+        when(datasetService.getRecordsByDatasetId("sales-q4", 1L)).thenReturn(List.of(sampleRecord));
+        when(datasetService.countRecords("sales-q4", 1L)).thenReturn(1L);
+        doNothing().when(datasetService).deleteDataset("sales-q4", 1L);
 
-        mockMvc.perform(get("/api/datasets/sales-q4/records"))
+        mockMvc.perform(get("/api/datasets/sales-q4/records").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1));
 
         PagedResponse<DatasetRecordResponse> paged = new PagedResponse<>(List.of(sampleRecord), 0, 10, 1L, 1, true);
-        when(datasetService.getRecordsByDatasetIdPaged("sales-q4", "North", 0, 10)).thenReturn(paged);
+        when(datasetService.getRecordsByDatasetIdPaged("sales-q4", 1L, "North", 0, 10)).thenReturn(paged);
 
         mockMvc.perform(get("/api/datasets/sales-q4/records/paged")
+                        .param("workspaceId", "1")
                         .param("search", "North")
                         .param("page", "0")
                         .param("size", "10"))
@@ -170,11 +176,11 @@ class DatasetControllerTest {
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.content[0].dimension").value("North"));
 
-        mockMvc.perform(get("/api/datasets/sales-q4/count"))
+        mockMvc.perform(get("/api/datasets/sales-q4/count").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(1));
 
-        mockMvc.perform(delete("/api/datasets/sales-q4"))
+        mockMvc.perform(delete("/api/datasets/sales-q4").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Dataset deleted successfully"));
     }

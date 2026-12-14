@@ -11,28 +11,16 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
-public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Long>, JpaSpecificationExecutor<DatasetRecord> {
+public interface DatasetRecordRepository extends
+        JpaRepository<DatasetRecord, Long>,
+        JpaSpecificationExecutor<DatasetRecord> {
 
     List<DatasetRecord> findByDatasetId(String datasetId);
 
-    Page<DatasetRecord> findByDatasetId(String datasetId, Pageable pageable);
-
-    @Query("""
-            SELECT r FROM DatasetRecord r
-            WHERE r.datasetId = :datasetId
-              AND (
-                   LOWER(COALESCE(r.dimension, '')) LIKE LOWER(CONCAT('%', :search, '%'))
-                OR LOWER(COALESCE(r.secondaryDimension, '')) LIKE LOWER(CONCAT('%', :search, '%'))
-                OR LOWER(COALESCE(r.metricName, '')) LIKE LOWER(CONCAT('%', :search, '%'))
-              )
-            """)
-    Page<DatasetRecord> searchByDatasetId(
-            @Param("datasetId") String datasetId,
-            @Param("search") String search,
-            Pageable pageable
-    );
+    List<DatasetRecord> findByDatasetIdOrderByRecordDateDesc(String datasetId);
 
     long countByDatasetId(String datasetId);
 
@@ -41,26 +29,81 @@ public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Lo
     @Query("SELECT DISTINCT d.datasetId FROM DatasetRecord d ORDER BY d.datasetId ASC")
     List<String> findDistinctDatasetIds();
 
+    // Workspace-scoped queries
+
+    List<DatasetRecord> findByDatasetIdAndWorkspaceId(String datasetId, Long workspaceId);
+
+    Page<DatasetRecord> findByDatasetIdAndWorkspaceId(String datasetId, Long workspaceId, Pageable pageable);
+
+    @Query("""
+            SELECT r FROM DatasetRecord r
+            WHERE r.datasetId = :datasetId
+              AND r.workspace.id = :workspaceId
+              AND (
+                   LOWER(COALESCE(r.dimension, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(COALESCE(r.secondaryDimension, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(COALESCE(r.metricName, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+              )
+            """)
+    Page<DatasetRecord> searchByDatasetIdAndWorkspaceId(
+            @Param("datasetId") String datasetId,
+            @Param("workspaceId") Long workspaceId,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+    List<DatasetRecord> findByDatasetIdAndWorkspaceIdOrderByRecordDateDesc(String datasetId, Long workspaceId);
+
+    List<DatasetRecord> findByWorkspaceId(Long workspaceId);
+
+    Optional<DatasetRecord> findByIdAndWorkspaceId(Long recordId, Long workspaceId);
+
+    boolean existsByDatasetIdAndWorkspaceId(String datasetId, Long workspaceId);
+
+    long countByDatasetIdAndWorkspaceId(String datasetId, Long workspaceId);
+
+    void deleteByDatasetIdAndWorkspaceId(String datasetId, Long workspaceId);
+
+    @Query("""
+            SELECT DISTINCT d.datasetId
+            FROM DatasetRecord d
+            WHERE d.workspace.id = :workspaceId
+            ORDER BY d.datasetId ASC
+            """)
+    List<String> findDistinctDatasetIdsByWorkspaceId(@Param("workspaceId") Long workspaceId);
+
     @Query("""
             SELECT DISTINCT r.dimension FROM DatasetRecord r
-            WHERE r.datasetId = :datasetId AND r.dimension IS NOT NULL AND TRIM(r.dimension) <> ''
+            WHERE r.datasetId = :datasetId AND r.workspace.id = :workspaceId
+              AND r.dimension IS NOT NULL AND TRIM(r.dimension) <> ''
             ORDER BY r.dimension ASC
             """)
-    List<String> findDistinctDimensionsByDatasetId(@Param("datasetId") String datasetId);
+    List<String> findDistinctDimensionsByDatasetIdAndWorkspaceId(
+            @Param("datasetId") String datasetId,
+            @Param("workspaceId") Long workspaceId
+    );
 
     @Query("""
             SELECT DISTINCT r.metricName FROM DatasetRecord r
-            WHERE r.datasetId = :datasetId AND r.metricName IS NOT NULL AND TRIM(r.metricName) <> ''
+            WHERE r.datasetId = :datasetId AND r.workspace.id = :workspaceId
+              AND r.metricName IS NOT NULL AND TRIM(r.metricName) <> ''
             ORDER BY r.metricName ASC
             """)
-    List<String> findDistinctMetricNamesByDatasetId(@Param("datasetId") String datasetId);
+    List<String> findDistinctMetricNamesByDatasetIdAndWorkspaceId(
+            @Param("datasetId") String datasetId,
+            @Param("workspaceId") Long workspaceId
+    );
 
     @Query("""
             SELECT DISTINCT r.secondaryDimension FROM DatasetRecord r
-            WHERE r.datasetId = :datasetId AND r.secondaryDimension IS NOT NULL AND TRIM(r.secondaryDimension) <> ''
+            WHERE r.datasetId = :datasetId AND r.workspace.id = :workspaceId
+              AND r.secondaryDimension IS NOT NULL AND TRIM(r.secondaryDimension) <> ''
             ORDER BY r.secondaryDimension ASC
             """)
-    List<String> findDistinctSecondaryDimensionsByDatasetId(@Param("datasetId") String datasetId);
+    List<String> findDistinctSecondaryDimensionsByDatasetIdAndWorkspaceId(
+            @Param("datasetId") String datasetId,
+            @Param("workspaceId") Long workspaceId
+    );
 
     @Query("""
             SELECT new com.recursiondev.dashboard.dto.response.DatasetSummaryResponse(
@@ -69,8 +112,9 @@ public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Lo
                 COALESCE(SUM(r.metricValue), 0.0)
             )
             FROM DatasetRecord r
+            WHERE r.workspace.id = :workspaceId
             GROUP BY r.datasetId
             ORDER BY r.datasetId ASC
             """)
-    List<DatasetSummaryResponse> findDatasetSummaries();
+    List<DatasetSummaryResponse> findDatasetSummariesByWorkspaceId(@Param("workspaceId") Long workspaceId);
 }

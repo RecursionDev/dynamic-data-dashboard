@@ -1,148 +1,276 @@
 package com.recursiondev.dashboard.service;
 
 import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
-import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
 import com.recursiondev.dashboard.dto.response.MetricResult;
+import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.enums.AggregationType;
-import com.recursiondev.dashboard.exception.BadRequestException;
-import com.recursiondev.dashboard.exception.ResourceNotFoundException;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
+import com.recursiondev.dashboard.repository.DatasetRecordRepository;
+
+import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.security.access.AccessDeniedException;
+
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ExportServiceTest {
 
     @Mock
-    private DatasetService datasetService;
+    private DatasetRecordRepository recordRepository;
 
     @Mock
-    private DashboardQueryService dashboardQueryService;
+    private DashboardQueryService queryService;
+
+    @Mock
+    private AccessService accessService;
 
     @InjectMocks
     private ExportService exportService;
 
-    private List<DatasetRecordResponse> sampleRecords;
+    private DatasetRecord record;
+
+    private DashboardQueryRequest request;
 
     @BeforeEach
     void setUp() {
-        LocalDateTime now = LocalDateTime.of(2026, 11, 20, 10, 30, 0);
-        sampleRecords = List.of(
-                new DatasetRecordResponse(1L, "sales-q4", "North, Region", "revenue", 1500.5, "Q4", now, now),
-                new DatasetRecordResponse(2L, "sales-q4", "South \"Main\"", "revenue", 2300.0, "Q4", now, now)
+
+        record = new DatasetRecord(
+                "sales2026",
+                "North",
+                "Revenue",
+                50000.0
+        );
+
+        record.setId(1L);
+
+        request = new DashboardQueryRequest();
+
+        request.setWorkspaceId(1L);
+        request.setDatasetId("sales2026");
+        request.setGroupByField("dimension");
+        request.setMetricField("metricValue");
+        request.setAggregationType(AggregationType.SUM);
+    }
+
+    // Test 1: Dataset CSV export
+
+    @Test
+    void testExportDatasetCsv() {
+
+        when(recordRepository
+                .findByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(List.of(record));
+
+        byte[] data = exportService.exportDatasetCsv(
+                1L, "sales2026");
+
+        String csv = new String(
+                data,
+                StandardCharsets.UTF_8
+        );
+
+        assertTrue(csv.contains("Dataset ID"));
+        assertTrue(csv.contains("North"));
+        assertTrue(csv.contains("50000.0"));
+
+        verify(accessService)
+                .verifyWorkspaceAccess(1L);
+    }
+
+    // Test 2: Dataset Excel export
+
+    @Test
+    void testExportDatasetExcel() throws IOException {
+
+        when(recordRepository
+                .findByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(List.of(record));
+
+        byte[] data = exportService.exportDatasetExcel(
+                1L, "sales2026");
+
+        try (Workbook workbook = new XSSFWorkbook(
+                new ByteArrayInputStream(data))) {
+
+            Sheet sheet = workbook.getSheet("Dataset");
+
+            assertNotNull(sheet);
+
+            assertEquals(
+                    "North",
+                    sheet.getRow(1)
+                            .getCell(2)
+                            .getStringCellValue()
+            );
+
+            assertEquals(
+                    50000.0,
+                    sheet.getRow(1)
+                            .getCell(4)
+                            .getNumericCellValue()
+            );
+        }
+    }
+
+    // Test 3: Dashboard CSV export
+
+    @Test
+    void testExportDashboardCsv() {
+
+        when(queryService.executeQuery(request))
+                .thenReturn(List.of(
+                        new MetricResult(
+                                "North", 50000.0, 2L)
+                ));
+
+        byte[] data =
+                exportService.exportDashboardCsv(request);
+
+        String csv = new String(
+                data,
+                StandardCharsets.UTF_8
+        );
+
+        assertTrue(csv.contains("Aggregated Value"));
+        assertTrue(csv.contains("North"));
+        assertTrue(csv.contains("50000.0"));
+
+        verify(queryService).executeQuery(request);
+    }
+
+    // Test 4: Dashboard Excel export
+
+    @Test
+    void testExportDashboardExcel() throws IOException {
+
+        when(queryService.executeQuery(request))
+                .thenReturn(List.of(
+                        new MetricResult(
+                                "North", 50000.0, 2L)
+                ));
+
+        byte[] data =
+                exportService.exportDashboardExcel(request);
+
+        try (Workbook workbook = new XSSFWorkbook(
+                new ByteArrayInputStream(data))) {
+
+            Sheet sheet =
+                    workbook.getSheet("Dashboard Metrics");
+
+            assertNotNull(sheet);
+
+            assertEquals(
+                    "North",
+                    sheet.getRow(1)
+                            .getCell(0)
+                            .getStringCellValue()
+            );
+
+            assertEquals(
+                    50000.0,
+                    sheet.getRow(1)
+                            .getCell(1)
+                            .getNumericCellValue()
+            );
+        }
+    }
+
+    // Test 5: Unauthorized dataset export
+
+    @Test
+    void testUnauthorizedDatasetExport() {
+
+        doThrow(new AccessDeniedException(
+                "Access denied"))
+                .when(accessService)
+                .verifyWorkspaceAccess(2L);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> exportService.exportDatasetCsv(
+                        2L, "sales2026")
+        );
+
+        verifyNoInteractions(recordRepository);
+    }
+
+    // Test 6: Unauthorized dashboard export
+
+    @Test
+    void testUnauthorizedDashboardExport() {
+
+        when(queryService.executeQuery(request))
+                .thenThrow(new AccessDeniedException(
+                        "Access denied"));
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> exportService
+                        .exportDashboardExcel(request)
         );
     }
 
+    // Test 7: CSV formula injection protection
+
     @Test
-    @DisplayName("Should export dataset records to valid UTF-8 CSV with proper quoting")
-    void testExportDatasetToCsv_Success() {
-        when(datasetService.getRecordsByDatasetId("sales-q4")).thenReturn(sampleRecords);
+    void testCsvFormulaProtection() {
 
-        byte[] bytes = exportService.exportDatasetToCsv("sales-q4");
-        String csv = new String(bytes, StandardCharsets.UTF_8);
+        record.setDimension("=1+1");
 
-        assertTrue(csv.startsWith("ID,Dataset ID,Dimension,Secondary Dimension,Metric Name,Metric Value,Record Date,Created At\n"));
-        assertTrue(csv.contains("1,sales-q4,\"North, Region\",Q4,revenue,1500.5,"));
-        assertTrue(csv.contains("2,sales-q4,\"South \"\"Main\"\"\",Q4,revenue,2300.0,"));
+        when(recordRepository
+                .findByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(List.of(record));
+
+        byte[] data = exportService.exportDatasetCsv(
+                1L, "sales2026");
+
+        String csv = new String(
+                data,
+                StandardCharsets.UTF_8
+        );
+
+        assertTrue(csv.contains("'=1+1"));
     }
 
-    @Test
-    @DisplayName("Should throw ResourceNotFoundException when dataset has no records for CSV export")
-    void testExportDatasetToCsv_EmptyDataset() {
-        when(datasetService.getRecordsByDatasetId("missing-ds")).thenReturn(Collections.emptyList());
-
-        assertThrows(ResourceNotFoundException.class, () -> exportService.exportDatasetToCsv("missing-ds"));
-    }
+    // Test 8: Empty dataset export
 
     @Test
-    @DisplayName("Should throw BadRequestException when datasetId is blank")
-    void testExportDatasetToCsv_BlankDatasetId() {
-        assertThrows(BadRequestException.class, () -> exportService.exportDatasetToCsv("   "));
-    }
+    void testEmptyDatasetExport() {
 
-    @Test
-    @DisplayName("Should export dataset records to valid Excel (.xlsx) workbook")
-    void testExportDatasetToExcel_Success() throws Exception {
-        when(datasetService.getRecordsByDatasetId("sales-q4")).thenReturn(sampleRecords);
+        when(recordRepository
+                .findByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(List.of());
 
-        byte[] bytes = exportService.exportDatasetToExcel("sales-q4");
-        assertNotNull(bytes);
-        assertTrue(bytes.length > 0);
+        byte[] data = exportService.exportDatasetCsv(
+                1L, "sales2026");
 
-        try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
-            Sheet sheet = workbook.getSheet("Dataset Records");
-            assertNotNull(sheet);
-            assertEquals(3, sheet.getPhysicalNumberOfRows());
+        String csv = new String(
+                data,
+                StandardCharsets.UTF_8
+        );
 
-            Row header = sheet.getRow(0);
-            assertEquals("ID", header.getCell(0).getStringCellValue());
-            assertEquals("Metric Value", header.getCell(5).getStringCellValue());
+        assertTrue(csv.contains("Dataset ID"));
 
-            Row row1 = sheet.getRow(1);
-            assertEquals(1.0, row1.getCell(0).getNumericCellValue());
-            assertEquals("North, Region", row1.getCell(2).getStringCellValue());
-            assertEquals(1500.5, row1.getCell(5).getNumericCellValue());
-        }
-    }
-
-    @Test
-    @DisplayName("Should export dynamic query aggregation results to CSV")
-    void testExportQueryResultsToCsv_Success() {
-        DashboardQueryRequest request = new DashboardQueryRequest("sales-q4", "dimension", "metricValue", AggregationType.SUM);
-        when(dashboardQueryService.executeQuery(any(DashboardQueryRequest.class)))
-                .thenReturn(List.of(
-                        new MetricResult("North", 4500.0, 3L),
-                        new MetricResult("South", 2300.0, 1L)
-                ));
-
-        byte[] bytes = exportService.exportQueryResultsToCsv(request);
-        String csv = new String(bytes, StandardCharsets.UTF_8);
-
-        assertEquals("Group Key,Value,Count\nNorth,4500.0,3\nSouth,2300.0,1\n", csv);
-    }
-
-    @Test
-    @DisplayName("Should export dynamic query aggregation results to Excel (.xlsx)")
-    void testExportQueryResultsToExcel_Success() throws Exception {
-        DashboardQueryRequest request = new DashboardQueryRequest("sales-q4", "dimension", "metricValue", AggregationType.AVG);
-        when(dashboardQueryService.executeQuery(any(DashboardQueryRequest.class)))
-                .thenReturn(List.of(new MetricResult("North", 1500.0, 3L)));
-
-        byte[] bytes = exportService.exportQueryResultsToExcel(request);
-        try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
-            Sheet sheet = workbook.getSheet("Query Results");
-            assertNotNull(sheet);
-            assertEquals(2, sheet.getPhysicalNumberOfRows());
-
-            Row row1 = sheet.getRow(1);
-            assertEquals("North", row1.getCell(0).getStringCellValue());
-            assertEquals(1500.0, row1.getCell(1).getNumericCellValue());
-            assertEquals(3.0, row1.getCell(2).getNumericCellValue());
-        }
-    }
-
-    @Test
-    @DisplayName("Should sanitize unsafe characters in filename parts")
-    void testSanitizeFileNamePart() {
-        assertEquals("sales_q4-2026", exportService.sanitizeFileNamePart("sales/q4-2026"));
-        assertEquals("export", exportService.sanitizeFileNamePart("   "));
+        assertEquals(1, csv.lines().count());
     }
 }

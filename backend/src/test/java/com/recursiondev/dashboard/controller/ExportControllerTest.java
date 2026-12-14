@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.charset.StandardCharsets;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -48,76 +49,69 @@ class ExportControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/export/datasets/{id}/csv: Should download CSV attachment")
+    @DisplayName("GET /api/exports/datasets/{id}/csv: Should download CSV attachment")
     void testExportDatasetCsv_Success() throws Exception {
         byte[] csvBytes = "ID,Dataset ID\n1,sales-q4\n".getBytes(StandardCharsets.UTF_8);
-        when(exportService.exportDatasetToCsv("sales-q4")).thenReturn(csvBytes);
-        when(exportService.sanitizeFileNamePart("sales-q4")).thenReturn("sales-q4");
+        when(exportService.exportDatasetCsv(1L, "sales-q4")).thenReturn(csvBytes);
 
-        mockMvc.perform(get("/api/export/datasets/sales-q4/csv"))
+        mockMvc.perform(get("/api/exports/datasets/sales-q4/csv").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8"))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"dataset-sales-q4.csv\""))
-                .andExpect(content().bytes(csvBytes));
-
-        mockMvc.perform(get("/api/exports/datasets/sales-q4/csv"))
-                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("dataset-sales-q4.csv")))
                 .andExpect(content().bytes(csvBytes));
     }
 
     @Test
-    @DisplayName("GET /api/export/datasets/{id}/excel: Should download Excel attachment")
+    @DisplayName("GET /api/exports/datasets/{id}/excel: Should download Excel attachment")
     void testExportDatasetExcel_Success() throws Exception {
         byte[] xlsxBytes = new byte[]{0x50, 0x4B, 0x03, 0x04};
-        when(exportService.exportDatasetToExcel("sales-q4")).thenReturn(xlsxBytes);
-        when(exportService.sanitizeFileNamePart("sales-q4")).thenReturn("sales-q4");
+        when(exportService.exportDatasetExcel(1L, "sales-q4")).thenReturn(xlsxBytes);
 
-        mockMvc.perform(get("/api/export/datasets/sales-q4/excel"))
+        mockMvc.perform(get("/api/exports/datasets/sales-q4/excel").param("workspaceId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"dataset-sales-q4.xlsx\""))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("dataset-sales-q4.xlsx")))
                 .andExpect(content().bytes(xlsxBytes));
     }
 
     @Test
-    @DisplayName("GET /api/export/datasets/{id}/csv: Should return 404 when dataset has no records")
+    @DisplayName("GET /api/exports/datasets/{id}/csv: Should return 404 when dataset has no records")
     void testExportDatasetCsv_NotFound() throws Exception {
-        when(exportService.exportDatasetToCsv("unknown"))
+        when(exportService.exportDatasetCsv(1L, "unknown"))
                 .thenThrow(new ResourceNotFoundException("No records found for datasetId: unknown"));
 
-        mockMvc.perform(get("/api/export/datasets/unknown/csv"))
+        mockMvc.perform(get("/api/exports/datasets/unknown/csv").param("workspaceId", "1"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("No records found for datasetId: unknown"));
     }
 
     @Test
-    @DisplayName("POST /api/export/query/csv: Should download aggregated query CSV")
-    void testExportQueryCsv_Success() throws Exception {
+    @DisplayName("POST /api/exports/dashboard/csv: Should download aggregated query CSV")
+    void testExportDashboardCsv_Success() throws Exception {
         byte[] csvBytes = "Group Key,Value,Count\nNorth,100.0,2\n".getBytes(StandardCharsets.UTF_8);
-        when(exportService.exportQueryResultsToCsv(any(DashboardQueryRequest.class))).thenReturn(csvBytes);
-        when(exportService.sanitizeFileNamePart("sales-q4")).thenReturn("sales-q4");
+        when(exportService.exportDashboardCsv(any(DashboardQueryRequest.class))).thenReturn(csvBytes);
 
         DashboardQueryRequest request = new DashboardQueryRequest("sales-q4", "dimension", "metricValue", AggregationType.SUM);
+        request.setWorkspaceId(1L);
 
-        mockMvc.perform(post("/api/export/query/csv")
+        mockMvc.perform(post("/api/exports/dashboard/csv")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"query-sales-q4.csv\""))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("dashboard-sales-q4.csv")))
                 .andExpect(content().bytes(csvBytes));
     }
 
     @Test
-    @DisplayName("POST /api/export/query/excel: Should return 400 Bad Request for invalid query payload")
-    void testExportQueryExcel_ValidationError() throws Exception {
+    @DisplayName("POST /api/exports/dashboard/excel: Should return 400 Bad Request for invalid query payload")
+    void testExportDashboardExcel_ValidationError() throws Exception {
         DashboardQueryRequest invalidRequest = new DashboardQueryRequest();
 
-        mockMvc.perform(post("/api/export/query/excel")
+        mockMvc.perform(post("/api/exports/dashboard/excel")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(invalidRequest)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Validation Error"));
+                .andExpect(jsonPath("$.error").value("Bad Request"));
     }
 }

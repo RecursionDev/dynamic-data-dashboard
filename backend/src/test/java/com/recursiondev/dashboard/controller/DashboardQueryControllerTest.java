@@ -18,7 +18,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +53,7 @@ class DashboardQueryControllerTest {
     @DisplayName("POST /api/dashboards/query: Success returns 200 with metrics")
     void testExecuteQuerySuccess() throws Exception {
         DashboardQueryRequest request = new DashboardQueryRequest();
+        request.setWorkspaceId(1L);
         request.setDatasetId("sales-2024");
         request.setGroupByField("dimension");
         request.setMetricField("metricValue");
@@ -80,19 +80,22 @@ class DashboardQueryControllerTest {
     @DisplayName("POST /api/dashboards/query: Missing datasetId returns 400 Validation Error")
     void testExecuteQueryMissingDatasetId() throws Exception {
         DashboardQueryRequest request = new DashboardQueryRequest();
+        request.setWorkspaceId(1L);
         request.setAggregationType(AggregationType.SUM);
 
         mockMvc.perform(post("/api/dashboards/query")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Validation Error"));
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Request validation failed"));
     }
 
     @Test
     @DisplayName("POST /api/dashboards/query: Disallowed field returns 400 Bad Request")
     void testExecuteQueryDisallowedField() throws Exception {
         DashboardQueryRequest request = new DashboardQueryRequest();
+        request.setWorkspaceId(1L);
         request.setDatasetId("sales-2024");
         request.setGroupByField("unauthorized_field");
         request.setAggregationType(AggregationType.SUM);

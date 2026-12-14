@@ -1,7 +1,7 @@
 package com.recursiondev.dashboard.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.recursiondev.dashboard.dto.request.MetricRequest;
+import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.exception.BadRequestException;
@@ -52,13 +52,10 @@ class MetricControllerTest {
     @Test
     @DisplayName("POST /api/metrics: Generates grouped aggregation results")
     void testGenerateMetric() throws Exception {
-        MetricRequest request = new MetricRequest();
-        request.setDatasetId("sales-q4");
-        request.setMetric("revenue");
-        request.setGroupBy("dimension");
-        request.setAggregationType(AggregationType.SUM);
+        DashboardQueryRequest request = new DashboardQueryRequest("sales-q4", "dimension", "metricValue", AggregationType.SUM);
+        request.setWorkspaceId(1L);
 
-        when(metricService.generateMetricResults(any(MetricRequest.class))).thenReturn(List.of(
+        when(metricService.generateMetric(any(DashboardQueryRequest.class))).thenReturn(List.of(
                 new MetricResult("North", 4500.0, 3L),
                 new MetricResult("South", 2300.0, 2L)
         ));
@@ -75,36 +72,36 @@ class MetricControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/metrics: Returns 400 Bad Request when datasetId missing or validation fails")
+    @DisplayName("POST /api/metrics: Returns 400 Bad Request when validation fails")
     void testGenerateMetricInvalid() throws Exception {
-        MetricRequest missingFields = new MetricRequest();
+        DashboardQueryRequest missingFields = new DashboardQueryRequest();
 
         mockMvc.perform(post("/api/metrics")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(missingFields)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Validation Error"));
+                .andExpect(jsonPath("$.message").value("Request validation failed"));
 
-        MetricRequest missingDataset = new MetricRequest();
-        missingDataset.setMetric("revenue");
-        missingDataset.setGroupBy("dimension");
-        when(metricService.generateMetricResults(any(MetricRequest.class)))
-                .thenThrow(new BadRequestException("datasetId is required for metric generation"));
+        DashboardQueryRequest badField = new DashboardQueryRequest("sales-q4", "bad", "metricValue", AggregationType.SUM);
+        badField.setWorkspaceId(1L);
+        when(metricService.generateMetric(any(DashboardQueryRequest.class)))
+                .thenThrow(new BadRequestException("Invalid groupByField"));
 
         mockMvc.perform(post("/api/metrics")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(missingDataset)))
+                        .content(objectMapper.writeValueAsString(badField)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("datasetId is required for metric generation"));
+                .andExpect(jsonPath("$.message").value("Invalid groupByField"));
     }
 
     @Test
     @DisplayName("GET /api/metrics/kpi: Returns computed KPI value")
     void testGetKpi() throws Exception {
-        when(metricService.computeKpi("sales-q4", "metricValue", AggregationType.SUM))
+        when(metricService.computeKpi(1L, "sales-q4", "metricValue", AggregationType.SUM))
                 .thenReturn(new MetricResult("TOTAL", 12000.0, 10L));
 
         mockMvc.perform(get("/api/metrics/kpi")
+                        .param("workspaceId", "1")
                         .param("datasetId", "sales-q4")
                         .param("aggregationType", "SUM"))
                 .andExpect(status().isOk())
@@ -123,9 +120,11 @@ class MetricControllerTest {
         summary.put("MIN", 100.0);
         summary.put("MAX", 500.0);
 
-        when(metricService.getSummaryMetrics("sales-q4", "metricValue")).thenReturn(summary);
+        when(metricService.getSummaryMetrics(1L, "sales-q4", "metricValue")).thenReturn(summary);
 
-        mockMvc.perform(get("/api/metrics/summary").param("datasetId", "sales-q4"))
+        mockMvc.perform(get("/api/metrics/summary")
+                        .param("workspaceId", "1")
+                        .param("datasetId", "sales-q4"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.SUM").value(1000.0))
                 .andExpect(jsonPath("$.data.MAX").value(500.0));
@@ -134,10 +133,11 @@ class MetricControllerTest {
     @Test
     @DisplayName("GET /api/metrics/chart: Returns chart-grouped metric series")
     void testGetChartData() throws Exception {
-        when(metricService.computeChartData("sales-q4", "dimension", "metricValue", AggregationType.AVG))
+        when(metricService.computeChartData(1L, "sales-q4", "dimension", "metricValue", AggregationType.AVG))
                 .thenReturn(List.of(new MetricResult("Books", 320.0, 4L)));
 
         mockMvc.perform(get("/api/metrics/chart")
+                        .param("workspaceId", "1")
                         .param("datasetId", "sales-q4")
                         .param("groupByField", "dimension")
                         .param("aggregationType", "AVG"))

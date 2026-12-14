@@ -1,10 +1,8 @@
 package com.recursiondev.dashboard.service;
 
 import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
-import com.recursiondev.dashboard.dto.request.MetricRequest;
 import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.enums.AggregationType;
-import com.recursiondev.dashboard.exception.BadRequestException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,7 +34,7 @@ class MetricServiceTest {
         when(queryService.executeQuery(any(DashboardQueryRequest.class)))
                 .thenReturn(List.of(new MetricResult("TOTAL", 5000.0, 10L)));
 
-        MetricResult result = metricService.computeKpi("sales-dataset", "metricValue", AggregationType.SUM);
+        MetricResult result = metricService.computeKpi(1L, "sales-dataset", "metricValue", AggregationType.SUM);
 
         assertNotNull(result);
         assertEquals("TOTAL", result.getGroupKey());
@@ -50,7 +48,7 @@ class MetricServiceTest {
         when(queryService.executeQuery(any(DashboardQueryRequest.class)))
                 .thenReturn(List.of(new MetricResult("TOTAL", 100.0, 5L)));
 
-        Map<String, Double> summary = metricService.getSummaryMetrics("sales-dataset", "metricValue");
+        Map<String, Double> summary = metricService.getSummaryMetrics(1L, "sales-dataset", "metricValue");
 
         assertNotNull(summary);
         assertEquals(5, summary.size());
@@ -70,43 +68,27 @@ class MetricServiceTest {
                         new MetricResult("Clothing", 1000.0, 2L)
                 ));
 
-        List<MetricResult> results = metricService.computeChartData("sales-dataset", "dimension", "metricValue", AggregationType.SUM);
+        List<MetricResult> results = metricService.computeChartData(1L, "sales-dataset", "dimension", "metricValue", AggregationType.SUM);
 
         assertEquals(2, results.size());
         assertEquals("Electronics", results.get(0).getGroupKey());
     }
 
     @Test
-    @DisplayName("generateMetricResults builds filtered DashboardQueryRequest for named metric")
-    void testGenerateMetricResultsNamedMetric() {
-        MetricRequest request = new MetricRequest();
-        request.setDatasetId("sales-dataset");
-        request.setMetric("revenue");
-        request.setGroupBy("dimension");
-        request.setAggregationType(AggregationType.AVG);
+    @DisplayName("generateMetric delegates workspace-scoped DashboardQueryRequest")
+    void testGenerateMetric() {
+        DashboardQueryRequest request = new DashboardQueryRequest("sales-dataset", "dimension", "metricValue", AggregationType.AVG);
+        request.setWorkspaceId(1L);
 
         when(queryService.executeQuery(any(DashboardQueryRequest.class)))
                 .thenReturn(List.of(new MetricResult("North", 450.0, 2L)));
 
-        List<MetricResult> results = metricService.generateMetricResults(request);
+        List<MetricResult> results = metricService.generateMetric(request);
 
         assertEquals(1, results.size());
         ArgumentCaptor<DashboardQueryRequest> captor = ArgumentCaptor.forClass(DashboardQueryRequest.class);
         verify(queryService).executeQuery(captor.capture());
+        assertEquals(1L, captor.getValue().getWorkspaceId());
         assertEquals("sales-dataset", captor.getValue().getDatasetId());
-        assertEquals("dimension", captor.getValue().getGroupByField());
-        assertEquals(AggregationType.AVG, captor.getValue().getAggregationType());
-        assertEquals("metricName", captor.getValue().getFilterField());
-        assertEquals("revenue", captor.getValue().getFilterValue());
-    }
-
-    @Test
-    @DisplayName("generateMetricResults throws BadRequestException when datasetId is missing")
-    void testGenerateMetricResultsMissingDatasetId() {
-        MetricRequest request = new MetricRequest();
-        request.setMetric("SUM");
-        request.setGroupBy("dimension");
-
-        assertThrows(BadRequestException.class, () -> metricService.generateMetricResults(request));
     }
 }

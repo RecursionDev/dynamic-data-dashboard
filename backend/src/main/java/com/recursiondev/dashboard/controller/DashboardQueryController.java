@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/dashboards/query")
+@PreAuthorize("hasAnyRole('USER', 'ADMIN')")
 @Tag(name = "Dashboard Queries", description = "Dynamic Criteria aggregation queries and allowed schema metadata")
 @SecurityRequirement(name = "bearerAuth")
 public class DashboardQueryController {
@@ -26,21 +28,17 @@ public class DashboardQueryController {
         this.queryService = queryService;
     }
 
-    /**
-     * Executes a dynamic aggregation query with optional GROUP BY, filtering, and sorting.
-     */
     @PostMapping
-    @Operation(summary = "Execute a dynamic aggregation query on a dataset")
-    public ResponseEntity<List<MetricResult>> executeQuery(@Valid @RequestBody DashboardQueryRequest request) {
+    @Operation(summary = "Execute a dynamic workspace-scoped aggregation query on a dataset")
+    public ResponseEntity<List<MetricResult>> executeQuery(
+            @Valid @RequestBody DashboardQueryRequest request
+    ) {
         List<MetricResult> results = queryService.executeQuery(request);
         return ResponseEntity.ok(results);
     }
 
-    /**
-     * Returns the allow-list of queryable fields, metrics, and aggregation types.
-     */
     @GetMapping("/allowed-fields")
-    @Operation(summary = "Retrieve allowed groupBy fields, metric fields, filter fields, and aggregation types")
+    @Operation(summary = "Retrieve allowed groupBy, metric, filter fields, and aggregation types")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllowedFields() {
         Map<String, Object> schema = queryService.getAllowedFields();
         return ResponseEntity.ok(ApiResponse.success("Allowed fields retrieved successfully", schema));

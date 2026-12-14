@@ -1,14 +1,18 @@
 package com.recursiondev.dashboard.dto.request;
 
 import com.recursiondev.dashboard.enums.AggregationType;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.*;
 
 import java.time.LocalDateTime;
 
 public class DashboardQueryRequest {
 
+    @NotNull(message = "workspaceId is required")
+    @Positive
+    private Long workspaceId;
+
     @NotBlank(message = "datasetId is required")
+    @Size(max = 100)
     private String datasetId;
 
     private String groupByField;
@@ -32,17 +36,31 @@ public class DashboardQueryRequest {
 
     private String sortOrder;
 
+    @Min(1)
+    @Max(1000)
     private Integer limit;
 
     public DashboardQueryRequest() {
     }
 
-    public DashboardQueryRequest(String datasetId, String groupByField, String metricField,
-                                 AggregationType aggregationType) {
+    public DashboardQueryRequest(
+            String datasetId,
+            String groupByField,
+            String metricField,
+            AggregationType aggregationType) {
+
         this.datasetId = datasetId;
         this.groupByField = groupByField;
         this.metricField = metricField;
         this.aggregationType = aggregationType;
+    }
+
+    public Long getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public void setWorkspaceId(Long workspaceId) {
+        this.workspaceId = workspaceId;
     }
 
     public String getDatasetId() {
@@ -73,7 +91,8 @@ public class DashboardQueryRequest {
         return aggregationType;
     }
 
-    public void setAggregationType(AggregationType aggregationType) {
+    public void setAggregationType(
+            AggregationType aggregationType) {
         this.aggregationType = aggregationType;
     }
 

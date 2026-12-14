@@ -2,10 +2,7 @@ package com.recursiondev.dashboard.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
-import com.recursiondev.dashboard.dto.request.MetricRequest;
-import com.recursiondev.dashboard.dto.request.SignupRequest;
-import com.recursiondev.dashboard.dto.request.WidgetRequest;
+import com.recursiondev.dashboard.dto.request.*;
 import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.enums.WidgetType;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -57,7 +54,7 @@ class AnalyticsPipelineIntegrationTest {
     }
 
     @Test
-    @DisplayName("End-to-end Member 3 pipeline: CSV import -> schema & paged read -> query -> metrics -> widget data -> CSV/Excel export")
+    @DisplayName("End-to-end Member 3 pipeline: auth -> workspace -> CSV import -> schema & paged read -> query -> metrics -> dashboard & widget data -> CSV/Excel export")
     void testCompleteAnalyticsPipeline() throws Exception {
         SignupRequest signup = new SignupRequest("Member Three", "member3.pipeline@axlero.com", "Pipeline@123");
         MvcResult authRes = mockMvc.perform(post("/api/auth/signup")
@@ -67,6 +64,28 @@ class AnalyticsPipelineIntegrationTest {
                 .andReturn();
         String token = objectMapper.readTree(authRes.getResponse().getContentAsString()).get("token").asText();
         String bearer = "Bearer " + token;
+
+        WorkspaceRequest workspaceRequest = new WorkspaceRequest();
+        workspaceRequest.setName("Analytics Workspace");
+        workspaceRequest.setDescription("Pipeline integration workspace");
+        MvcResult wsRes = mockMvc.perform(post("/api/workspaces")
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(workspaceRequest)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long workspaceId = objectMapper.readTree(wsRes.getResponse().getContentAsString()).get("id").asLong();
+
+        DashboardRequest dashboardRequest = new DashboardRequest();
+        dashboardRequest.setTitle("Pipeline Dashboard");
+        dashboardRequest.setDescription("End-to-end dashboard");
+        MvcResult dashRes = mockMvc.perform(post("/api/dashboards/workspace/" + workspaceId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dashboardRequest)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long dashboardId = objectMapper.readTree(dashRes.getResponse().getContentAsString()).get("id").asLong();
 
         String csvPayload = """
                 dimension,metricName,metricValue,secondaryDimension
@@ -80,11 +99,13 @@ class AnalyticsPipelineIntegrationTest {
 
         mockMvc.perform(multipart("/api/datasets/pipeline-q4/import-csv")
                         .file(csvFile)
+                        .param("workspaceId", String.valueOf(workspaceId))
                         .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.length()").value(3));
 
         mockMvc.perform(get("/api/datasets/pipeline-q4/schema")
+                        .param("workspaceId", String.valueOf(workspaceId))
                         .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.recordCount").value(3))
@@ -92,6 +113,7 @@ class AnalyticsPipelineIntegrationTest {
                 .andExpect(jsonPath("$.data.metricNames[0]").value("revenue"));
 
         mockMvc.perform(get("/api/datasets/pipeline-q4/records/paged")
+                        .param("workspaceId", String.valueOf(workspaceId))
                         .param("search", "North")
                         .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
@@ -100,6 +122,8 @@ class AnalyticsPipelineIntegrationTest {
         DashboardQueryRequest queryRequest = new DashboardQueryRequest(
                 "pipeline-q4", "dimension", "metricValue", AggregationType.SUM
         );
+        queryRequest.setWorkspaceId(workspaceId);
+
         mockMvc.perform(post("/api/dashboards/query")
                         .header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -108,20 +132,15 @@ class AnalyticsPipelineIntegrationTest {
                 .andExpect(jsonPath("$[0].groupKey").value("North"))
                 .andExpect(jsonPath("$[0].value").value(2000.0));
 
-        MetricRequest metricRequest = new MetricRequest();
-        metricRequest.setDatasetId("pipeline-q4");
-        metricRequest.setMetric("revenue");
-        metricRequest.setGroupBy("dimension");
-        metricRequest.setAggregationType(AggregationType.SUM);
         mockMvc.perform(post("/api/metrics")
                         .header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(metricRequest)))
+                        .content(objectMapper.writeValueAsString(queryRequest)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2));
 
         WidgetRequest widgetRequest = new WidgetRequest(
-                "Revenue Split", WidgetType.BAR_CHART, 1L, "pipeline-q4", "dimension", "metricValue", AggregationType.SUM
+                "Revenue Split", WidgetType.BAR_CHART, dashboardId, "pipeline-q4", "dimension", "metricValue", AggregationType.SUM
         );
         MvcResult widgetRes = mockMvc.perform(post("/api/widgets")
                         .header(HttpHeaders.AUTHORIZATION, bearer)
@@ -138,7 +157,8 @@ class AnalyticsPipelineIntegrationTest {
                 .andExpect(jsonPath("$.data[0].groupKey").value("North"))
                 .andExpect(jsonPath("$.data[0].value").value(2000.0));
 
-        MvcResult csvExport = mockMvc.perform(get("/api/export/datasets/pipeline-q4/csv")
+        MvcResult csvExport = mockMvc.perform(get("/api/exports/datasets/pipeline-q4/csv")
+                        .param("workspaceId", String.valueOf(workspaceId))
                         .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -146,12 +166,13 @@ class AnalyticsPipelineIntegrationTest {
         assertTrue(exportedCsv.contains("North"));
         assertTrue(exportedCsv.contains("1500.0"));
 
-        MvcResult excelExport = mockMvc.perform(get("/api/export/datasets/pipeline-q4/excel")
+        MvcResult excelExport = mockMvc.perform(get("/api/exports/datasets/pipeline-q4/excel")
+                        .param("workspaceId", String.valueOf(workspaceId))
                         .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andReturn();
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelExport.getResponse().getContentAsByteArray()))) {
-            assertEquals(4, wb.getSheet("Dataset Records").getPhysicalNumberOfRows());
+            assertEquals(4, wb.getSheetAt(0).getPhysicalNumberOfRows());
         }
     }
 }
