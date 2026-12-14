@@ -1,21 +1,21 @@
 package com.recursiondev.dashboard.service;
 
-import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
-import com.recursiondev.dashboard.dto.response.DatasetRecordResponse;
 import com.recursiondev.dashboard.entity.DatasetRecord;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
-import org.junit.jupiter.api.DisplayName;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.security.access.AccessDeniedException;
+
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -24,73 +24,158 @@ class DatasetServiceTest {
     @Mock
     private DatasetRecordRepository recordRepository;
 
+    @Mock
+    private AccessService accessService;
+
     @InjectMocks
     private DatasetService datasetService;
 
-    @Test
-    @DisplayName("createRecord persists and maps entity to response")
-    void testCreateRecord() {
-        DatasetRecordRequest request = new DatasetRecordRequest("ds-1", "Books", "revenue", 50.0);
-        DatasetRecord savedEntity = new DatasetRecord(1L, "ds-1", "Books", "revenue", 50.0, null, null);
+    private DatasetRecord record;
 
-        when(recordRepository.save(any(DatasetRecord.class))).thenReturn(savedEntity);
+    @BeforeEach
+    void setUp() {
 
-        DatasetRecordResponse response = datasetService.createRecord(request);
+        record = new DatasetRecord();
 
-        assertNotNull(response);
-        assertEquals(1L, response.getId());
-        assertEquals("ds-1", response.getDatasetId());
-        assertEquals("Books", response.getDimension());
-        assertEquals(50.0, response.getMetricValue());
+        record.setId(1L);
+        record.setDatasetId("sales2026");
+        record.setDimension("North");
+        record.setMetricName("Revenue");
+        record.setMetricValue(50000.0);
     }
 
+    // Test 1: Retrieve dataset records
+
     @Test
-    @DisplayName("createRecordsBulk saves all items")
-    void testCreateRecordsBulk() {
-        List<DatasetRecordRequest> requests = List.of(
-                new DatasetRecordRequest("ds-1", "A", "val", 10.0),
-                new DatasetRecordRequest("ds-1", "B", "val", 20.0)
+    void testGetDatasetRecords() {
+
+        when(recordRepository
+                .findByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(List.of(record));
+
+        var results = datasetService.getRecordsByDatasetId(
+                "sales2026",
+                1L
         );
-        List<DatasetRecord> saved = List.of(
-                new DatasetRecord(1L, "ds-1", "A", "val", 10.0, null, null),
-                new DatasetRecord(2L, "ds-1", "B", "val", 20.0, null, null)
+
+        assertEquals(1, results.size());
+
+        verify(accessService)
+                .verifyWorkspaceAccess(1L);
+    }
+
+    // Test 2: Empty dataset
+
+    @Test
+    void testEmptyDataset() {
+
+        when(recordRepository
+                .findByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(List.of());
+
+        var results = datasetService.getRecordsByDatasetId(
+                "sales2026",
+                1L
         );
 
-        when(recordRepository.saveAll(anyList())).thenReturn(saved);
-
-        List<DatasetRecordResponse> responses = datasetService.createRecordsBulk(requests);
-
-        assertEquals(2, responses.size());
-        verify(recordRepository, times(1)).saveAll(anyList());
+        assertTrue(results.isEmpty());
     }
 
-    @Test
-    @DisplayName("getRecordsByDatasetId returns mapped list")
-    void testGetRecordsByDatasetId() {
-        when(recordRepository.findByDatasetId("ds-1")).thenReturn(List.of(
-                new DatasetRecord(1L, "ds-1", "A", "val", 10.0, null, null)
-        ));
-
-        List<DatasetRecordResponse> responses = datasetService.getRecordsByDatasetId("ds-1");
-
-        assertEquals(1, responses.size());
-        assertEquals("ds-1", responses.get(0).getDatasetId());
-    }
+    // Test 3: Count records
 
     @Test
-    @DisplayName("countRecords returns count from repository")
     void testCountRecords() {
-        when(recordRepository.countByDatasetId("ds-1")).thenReturn(42L);
 
-        long count = datasetService.countRecords("ds-1");
+        when(recordRepository
+                .countByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(3L);
 
-        assertEquals(42L, count);
+        long count = datasetService.countRecords(
+                "sales2026",
+                1L
+        );
+
+        assertEquals(3L, count);
     }
 
+    // Test 4: Dataset exists
+
     @Test
-    @DisplayName("deleteDataset triggers deletion")
-    void testDeleteDataset() {
-        datasetService.deleteDataset("ds-1");
-        verify(recordRepository, times(1)).deleteByDatasetId("ds-1");
+    void testDatasetExists() {
+
+        when(recordRepository
+                .existsByDatasetIdAndWorkspaceId(
+                        "sales2026", 1L))
+                .thenReturn(true);
+
+        assertTrue(
+                datasetService.datasetExists(
+                        "sales2026",
+                        1L
+                )
+        );
+    }
+
+    // Test 5: Dataset does not exist
+
+    @Test
+    void testDatasetDoesNotExist() {
+
+        when(recordRepository
+                .existsByDatasetIdAndWorkspaceId(
+                        "unknown", 1L))
+                .thenReturn(false);
+
+        assertFalse(
+                datasetService.datasetExists(
+                        "unknown",
+                        1L
+                )
+        );
+    }
+
+    // Test 6: Unauthorized dataset access
+
+    @Test
+    void testUnauthorizedDatasetAccess() {
+
+        doThrow(
+                new AccessDeniedException("Access denied")
+        ).when(accessService)
+                .verifyWorkspaceAccess(2L);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> datasetService.getRecordsByDatasetId(
+                        "sales2026",
+                        2L
+                )
+        );
+
+        verifyNoInteractions(recordRepository);
+    }
+
+    // Test 7: Unauthorized dataset deletion
+
+    @Test
+    void testUnauthorizedDatasetDeletion() {
+
+        doThrow(
+                new AccessDeniedException("Access denied")
+        ).when(accessService)
+                .verifyWorkspaceAccess(2L);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> datasetService.deleteDataset(
+                        "sales2026",
+                        2L
+                )
+        );
+
+        verifyNoInteractions(recordRepository);
     }
 }
