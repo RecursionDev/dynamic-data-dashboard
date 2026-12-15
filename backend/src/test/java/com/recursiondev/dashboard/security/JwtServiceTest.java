@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Date;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class JwtServiceTest {
@@ -33,6 +35,16 @@ class JwtServiceTest {
     }
 
     @Test
+    @DisplayName("Should extract future expiration date for generated token")
+    void testExtractExpiration() {
+        String token = jwtService.generateToken("user@example.com");
+
+        Date expiration = jwtService.extractExpiration(token);
+        assertNotNull(expiration);
+        assertTrue(expiration.after(new Date()));
+    }
+
+    @Test
     @DisplayName("Should validate genuine token as true")
     void testIsTokenValid() {
         String token = jwtService.generateToken("user@example.com");
@@ -41,8 +53,10 @@ class JwtServiceTest {
     }
 
     @Test
-    @DisplayName("Should report malformed or tampered token as invalid")
+    @DisplayName("Should report malformed, null, or blank tokens as invalid")
     void testInvalidToken() {
         assertFalse(jwtService.isTokenValid("invalid.token.signature"));
+        assertFalse(jwtService.isTokenValid(null));
+        assertFalse(jwtService.isTokenValid("   "));
     }
 }

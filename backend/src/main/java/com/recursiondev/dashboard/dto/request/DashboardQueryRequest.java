@@ -3,6 +3,8 @@ package com.recursiondev.dashboard.dto.request;
 import com.recursiondev.dashboard.enums.AggregationType;
 import jakarta.validation.constraints.*;
 
+import java.time.LocalDateTime;
+
 public class DashboardQueryRequest {
 
     @NotNull(message = "workspaceId is required")
@@ -27,6 +29,10 @@ public class DashboardQueryRequest {
     private Double minMetricValue;
 
     private Double maxMetricValue;
+
+    private LocalDateTime startDate;
+
+    private LocalDateTime endDate;
 
     private String sortOrder;
   
@@ -120,6 +126,22 @@ public class DashboardQueryRequest {
 
     public void setMaxMetricValue(Double maxMetricValue) {
         this.maxMetricValue = maxMetricValue;
+    }
+
+    public LocalDateTime getStartDate() {
+        return startDate;
+    }
+
+    public void setStartDate(LocalDateTime startDate) {
+        this.startDate = startDate;
+    }
+
+    public LocalDateTime getEndDate() {
+        return endDate;
+    }
+
+    public void setEndDate(LocalDateTime endDate) {
+        this.endDate = endDate;
     }
 
     public String getSortOrder() {

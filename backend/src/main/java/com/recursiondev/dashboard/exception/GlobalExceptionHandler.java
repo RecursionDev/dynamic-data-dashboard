@@ -2,6 +2,7 @@ package com.recursiondev.dashboard.exception;
 
 import com.recursiondev.dashboard.dto.response.ErrorResponse;
 
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
@@ -40,13 +41,43 @@ public class GlobalExceptionHandler {
 
     // 1. Resource not found - 404
 
-    @ExceptionHandler(ResourceNotFoundException.class)
+    @ExceptionHandler({ResourceNotFoundException.class, EntityNotFoundException.class})
     public ResponseEntity<ErrorResponse> handleNotFound(
-            ResourceNotFoundException ex,
+            RuntimeException ex,
             HttpServletRequest request) {
 
         return buildResponse(
                 HttpStatus.NOT_FOUND,
+                ex.getMessage(),
+                request,
+                Map.of()
+        );
+    }
+
+    // 1b. Explicit UnauthorizedException - 401
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ErrorResponse> handleUnauthorizedException(
+            UnauthorizedException ex,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.UNAUTHORIZED,
+                ex.getMessage(),
+                request,
+                Map.of()
+        );
+    }
+
+    // 1c. State conflict - 409
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalState(
+            IllegalStateException ex,
+            HttpServletRequest request) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
                 ex.getMessage(),
                 request,
                 Map.of()
@@ -75,9 +106,13 @@ public class GlobalExceptionHandler {
             IllegalArgumentException ex,
             HttpServletRequest request) {
 
+        String message = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Invalid request argument";
+
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
-                "Invalid request argument",
+                message,
                 request,
                 Map.of()
         );

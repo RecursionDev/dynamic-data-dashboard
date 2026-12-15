@@ -1,6 +1,8 @@
 package com.recursiondev.dashboard.service;
 
+import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.dto.request.WidgetRequest;
+import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.dto.response.WidgetResponse;
 import com.recursiondev.dashboard.entity.Dashboard;
 import com.recursiondev.dashboard.entity.Workspace;
@@ -25,6 +27,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,6 +44,9 @@ class WidgetConfigServiceTest {
 
     @Mock
     private DatasetRecordRepository datasetRepository;
+
+    @Mock
+    private DashboardQueryService queryService;
 
     @InjectMocks
     private WidgetConfigService widgetService;
@@ -309,5 +315,34 @@ class WidgetConfigServiceTest {
 
         verify(widgetRepository, never())
                 .save(any(WidgetConfig.class));
+    }
+
+    @Test
+    void testGetWidgetDataAndBatchDashboardOperations() {
+        allowDashboardAccess();
+
+        WidgetConfig blankWidget = new WidgetConfig(
+                2L, "Blank", WidgetType.KPI_CARD, 10L, null, null, "metricValue", AggregationType.COUNT
+        );
+
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        when(widgetRepository.findByDashboardId(10L)).thenReturn(List.of(sampleWidget, blankWidget));
+        when(queryService.executeQuery(any(DashboardQueryRequest.class)))
+                .thenReturn(List.of(new MetricResult("North", 2400.0, 4L)));
+
+        List<MetricResult> singleData = widgetService.getWidgetData(1L);
+        assertEquals(1, singleData.size());
+        assertEquals("North", singleData.get(0).getGroupKey());
+
+        Map<Long, List<MetricResult>> batch = widgetService.getDashboardWidgetsData(10L);
+        assertEquals(2, batch.size());
+        assertEquals(1, batch.get(1L).size());
+        assertTrue(batch.get(2L).isEmpty());
+
+        when(widgetRepository.countByDashboardId(10L)).thenReturn(2L);
+        assertEquals(2L, widgetService.countWidgetsByDashboard(10L));
+
+        widgetService.deleteWidgetsByDashboard(10L);
+        verify(widgetRepository).deleteByDashboardId(10L);
     }
 }

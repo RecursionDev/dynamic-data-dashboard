@@ -21,6 +21,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -208,6 +209,20 @@ class DashboardQueryServiceTest {
 
         request.setMinMetricValue(100.0);
         request.setMaxMetricValue(50.0);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 12b: Invalid date range
+
+    @Test
+    void testInvalidDateRange() {
+
+        request.setStartDate(LocalDateTime.of(2026, 5, 1, 0, 0));
+        request.setEndDate(LocalDateTime.of(2026, 4, 1, 0, 0));
 
         assertThrows(
                 BadRequestException.class,
