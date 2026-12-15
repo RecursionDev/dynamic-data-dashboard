@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -174,5 +175,41 @@ class AnalyticsPipelineIntegrationTest {
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelExport.getResponse().getContentAsByteArray()))) {
             assertEquals(4, wb.getSheetAt(0).getPhysicalNumberOfRows());
         }
+
+        // Verify POST /api/datasets/records persists new data with JWT role auth & evicts query cache
+        DatasetRecordRequest extraRecord = new DatasetRecordRequest("pipeline-q4", "North", "revenue", 500.0);
+        extraRecord.setWorkspaceId(workspaceId);
+        extraRecord.setRecordDate(LocalDateTime.of(2026, 10, 15, 12, 0));
+
+        mockMvc.perform(post("/api/datasets/records")
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(extraRecord)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.metricValue").value(500.0));
+
+        mockMvc.perform(post("/api/dashboards/query")
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(queryRequest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].groupKey").value("North"))
+                .andExpect(jsonPath("$[0].value").value(2500.0));
+
+        DashboardQueryRequest datedQuery = new DashboardQueryRequest(
+                "pipeline-q4", "dimension", "metricValue", AggregationType.SUM
+        );
+        datedQuery.setWorkspaceId(workspaceId);
+        datedQuery.setStartDate(LocalDateTime.of(2026, 10, 1, 0, 0));
+        datedQuery.setEndDate(LocalDateTime.of(2026, 10, 31, 23, 59));
+
+        mockMvc.perform(post("/api/dashboards/query")
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(datedQuery)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].groupKey").value("North"))
+                .andExpect(jsonPath("$[0].value").value(500.0));
     }
 }

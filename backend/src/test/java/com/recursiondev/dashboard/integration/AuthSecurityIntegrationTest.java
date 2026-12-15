@@ -36,7 +36,7 @@ class AuthSecurityIntegrationTest {
     @DisplayName("Protected user endpoint rejects unauthenticated requests")
     void testProtectedEndpointRejectsUnauthenticated() throws Exception {
         mockMvc.perform(get("/api/users/me"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

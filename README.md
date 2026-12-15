@@ -1,101 +1,277 @@
 # Axlero — Dynamic Data Dashboard Builder
 
-**Turn business data into clear, interactive insights.**
+**Turn Business Data into Clear, Interactive Insights.**
 
-Axlero is a web-based dashboard builder developed by the **RecursionDev** team. The repository contains a React client and a Spring Boot REST API backed by PostgreSQL. Its goal is to help users organize workspaces and dashboards, work with datasets, explore metrics, and present information visually.
+![Java](https://img.shields.io/badge/Java-17-orange)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.x-brightgreen)
+![React](https://img.shields.io/badge/React-18-blue)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-blue)
+![Swagger](https://img.shields.io/badge/Swagger-OpenAPI-green)
+![Status](https://img.shields.io/badge/Status-Testing%20Pending-yellow)
 
-> **Project status:** Active development. The repository is evolving, so feature availability and setup details may change as modules are completed and integrated. The pages and modules listed below describe the current project structure; they should not be read as a claim that every workflow is production-ready.
+## Project Overview
 
-## At a glance
+Axlero is an enterprise-level Dynamic Data Dashboard Builder developed by the **RecursionDev Team** as part of the Axlero Java Development Internship.
 
-| Area | Technology |
+The platform is designed to transform raw business data into meaningful insights through customizable dashboards, dynamic metrics, interactive charts and data visualization.
+
+The application combines a secure Spring Boot REST API with a React-based frontend, providing a foundation for a scalable Dashboard-as-a-Service platform.
+
+> **Project Status:** Active development. Backend implementation updates have been introduced, with complete testing, performance benchmarking and frontend integration verification pending.
+
+---
+
+## Key Features
+
+### Authentication and Security
+
+- JWT-based authentication.
+- User registration and login.
+- Role-based access control.
+- BCrypt password hashing.
+- Stateless session management.
+- Workspace-based data isolation.
+- Secure environment variable configuration.
+- Standardized authentication and authorization error responses.
+
+### Workspace and Dashboard Management
+
+- Create and manage workspaces.
+- Create, retrieve, update and delete dashboards.
+- Workspace ownership verification.
+- Configurable dashboard widgets.
+- Secure access to workspace resources.
+
+### Dataset Management
+
+- Workspace-specific datasets.
+- Individual and bulk record creation.
+- Dataset retrieval and deletion.
+- Dataset record counting.
+- Date-based record sorting.
+- CSV parsing support.
+- Request validation and data isolation.
+
+### Dynamic Query Engine
+
+- Dynamic queries using JPA Criteria API.
+- Runtime GROUP BY operations.
+- Dynamic field selection.
+- Query field validation.
+- Conditional filtering.
+- Sorting and result limits.
+- Dynamic aggregation without requiring separate queries for every dashboard.
+
+Supported aggregation operations:
+
+| Operation | Description |
 |---|---|
-| Frontend | React 18, React Router, Axios |
-| Charts | Recharts |
-| Data handling | PapaParse |
-| Frontend tooling | Webpack 5, Babel |
-| Backend | Java 17, Spring Boot 3.5.x |
-| API | Spring Web (REST) |
-| Persistence | Spring Data JPA, Hibernate |
-| Database | PostgreSQL |
-| Security | Spring Security, JSON Web Token (JJWT) |
-| Build | Maven |
-| Collaboration | Git and GitHub |
+| SUM | Calculates the total value |
+| COUNT | Counts matching records |
+| AVG | Calculates the average value |
+| MIN | Returns the minimum value |
+| MAX | Returns the maximum value |
 
-## Project areas
+### Dashboard Widgets and Visualization
 
-The current client source is organized around these application areas:
+- KPI cards.
+- Bar charts.
+- Line charts.
+- Pie charts.
+- Data tables.
+- Configurable aggregation metrics.
+- Interactive dashboard builder.
+- Drag-and-drop dashboard customization as an integration objective.
 
-- **Authentication** — sign-in and account access screens.
-- **Workspaces** — workspace management screens.
-- **Dashboards** — dashboard listing and overview screens.
-- **Dashboard builder** — the builder interface for configuring dashboard content.
-- **Datasets** — dataset management screens and CSV parsing support.
-- **Metrics** — metrics-focused interface and charting support.
-- **Settings and navigation** — shared application navigation and settings screens.
+### Caching and Performance
 
-The backend follows a layered Spring application structure with configuration, controllers, DTOs, entities, repositories, security, services, and exception handling.
+- Caffeine-based in-memory caching.
+- Dynamic query result caching.
+- Metric summary caching.
+- Workspace-specific cache keys.
+- Cache invalidation after dataset modifications.
+- Configurable cache expiration and capacity.
 
-## Architecture
+**Performance target:** Cached dashboard metric requests below 100 milliseconds under defined testing conditions.
+
+Actual performance results will be documented after benchmarking.
+
+### Data Export
+
+- CSV dataset export.
+- Excel dataset export.
+- Aggregated metric export.
+- Apache POI integration.
+- Downloadable reports.
+- Workspace authorization for export operations.
+
+### Exception Handling
+
+- Centralized exception handling using `@RestControllerAdvice`.
+- Standardized JSON error responses.
+- DTO and request validation.
+- Database constraint violation handling.
+- Resource-not-found handling.
+- Authentication and authorization error handling.
+- Internal error logging.
+
+### API Documentation
+
+- Swagger UI.
+- OpenAPI 3 specification.
+- JWT bearer authentication support.
+- Categorized API documentation.
+- Interactive API testing.
+- CSV and Excel endpoint documentation.
+
+---
+
+## Technology Stack
+
+### Frontend
+
+| Technology | Purpose |
+|---|---|
+| React 18 | User interface |
+| React Router | Application routing |
+| Axios | REST API communication |
+| Recharts | Data visualization |
+| PapaParse | CSV parsing |
+| Webpack 5 | Module bundling |
+| Babel | JavaScript compilation |
+
+### Backend
+
+| Technology | Purpose |
+|---|---|
+| Java 17 | Programming language |
+| Spring Boot 3.5.x | Backend framework |
+| Spring Web | REST APIs |
+| Spring Security | Authentication and authorization |
+| JJWT | JWT token management |
+| Spring Data JPA | Database operations |
+| Hibernate | Object-relational mapping |
+| JPA Criteria API | Dynamic query generation |
+| PostgreSQL | Relational database |
+| Caffeine | In-memory caching |
+| Apache POI | Excel report generation |
+| Springdoc OpenAPI | API documentation |
+| Jakarta Validation | Request validation |
+| Maven | Build and dependency management |
+
+### Testing and Development
+
+| Technology | Purpose |
+|---|---|
+| JUnit 5 | Unit testing |
+| Mockito | Dependency mocking |
+| MockMvc | Controller testing |
+| H2 Database | In-memory automated testing |
+| PostgreSQL | Database integration testing |
+| Swagger UI | Interactive API testing |
+| Git and GitHub | Version control and collaboration |
+| IntelliJ IDEA | Backend development |
+
+---
+
+## System Architecture
 
 ```mermaid
-flowchart LR
-    U[User] --> FE[React Client]
-    FE -->|HTTP / JSON| API[Spring Boot REST API]
-    API --> SEC[Spring Security / JWT]
+flowchart TD
+    U[User] --> FE[React Frontend]
+    FE -->|REST API / JSON| SEC[Spring Security and JWT]
+    SEC --> API[REST Controllers]
     API --> SVC[Service Layer]
-    SVC --> REPO[Spring Data JPA]
-    REPO --> DB[(PostgreSQL)]
+    SVC --> AUTH[Workspace Authorization]
+    SVC --> QUERY[Dynamic Criteria API]
+    SVC --> CACHE[Caffeine Cache]
+    SVC --> EXPORT[CSV and Excel Export]
+    QUERY --> JPA[Hibernate and Spring Data JPA]
+    SVC --> JPA
+    JPA --> DB[(PostgreSQL)]
+    API --> ERR[Global Exception Handler]
+    SEC --> SE[Security Exception Handler]
+    SWAGGER[Swagger UI] --> SEC
 ```
 
-The client development server is configured to proxy `/api` requests to the backend at `http://localhost:8080`.
+The application follows a layered architecture to separate business logic, security, database operations and frontend presentation.
 
-## Repository structure
+---
+
+## Repository Structure
 
 ```text
 dynamic-data-dashboard/
+│
 ├── backend/
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/com/recursiondev/dashboard/
+│   │   │   │   ├── config/
+│   │   │   │   ├── controller/
+│   │   │   │   ├── dto/
+│   │   │   │   │   ├── request/
+│   │   │   │   │   └── response/
+│   │   │   │   ├── entity/
+│   │   │   │   ├── enums/
+│   │   │   │   ├── exception/
+│   │   │   │   ├── repository/
+│   │   │   │   ├── security/
+│   │   │   │   ├── service/
+│   │   │   │   └── DashboardApplication.java
+│   │   │   │
+│   │   │   └── resources/
+│   │   │       ├── application.properties
+│   │   │       └── application.yml
+│   │   │
+│   │   └── test/
+│   │       ├── java/com/recursiondev/dashboard/
+│   │       │   ├── config/
+│   │       │   ├── controller/
+│   │       │   ├── exception/
+│   │       │   └── service/
+│   │       └── resources/
+│   │           └── application-test.properties
+│   │
+│   ├── .env.example
+│   ├── .gitignore
+│   ├── .gitattributes
 │   ├── pom.xml
-│   └── src/
-│       └── main/
-│           ├── java/com/recursiondev/dashboard/
-│           │   ├── config/
-│           │   ├── controller/
-│           │   ├── dto/
-│           │   ├── entity/
-│           │   ├── enums/
-│           │   ├── exception/
-│           │   ├── repository/
-│           │   ├── security/
-│           │   └── service/
-│           └── resources/
-│               └── application.yml
+│   ├── mvnw
+│   └── mvnw.cmd
+│
 ├── client/
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── App.jsx
+│   │   └── main.jsx
 │   ├── package.json
-│   ├── webpack.config.js
-│   └── src/
-│       ├── components/
-│       ├── context/
-│       ├── pages/
-│       ├── services/
-│       ├── App.jsx
-│       └── main.jsx
+│   └── webpack.config.js
+│
 └── README.md
 ```
 
-## Getting started
+---
+
+## Getting Started
 
 ### Prerequisites
 
-Install the following before running the project:
+Ensure the following tools are installed:
 
-- Java 17
-- Maven
+- Java Development Kit 17
+- Maven or Maven Wrapper
 - Node.js and npm
 - PostgreSQL
 - Git
+- IntelliJ IDEA or another compatible IDE
 
-### 1. Clone the repository
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/RecursionDev/dynamic-data-dashboard.git
@@ -104,34 +280,99 @@ cd dynamic-data-dashboard
 
 ### 2. Configure PostgreSQL
 
-Create the database used by the backend:
+Open PostgreSQL using pgAdmin or the PostgreSQL command-line interface.
+
+Create the application database:
 
 ```sql
 CREATE DATABASE dashboard_db;
 ```
 
-The backend configuration uses the PostgreSQL user `postgres` and reads the database password from the `DB_PASSWORD` environment variable. Set that variable in your terminal or IDE run configuration before starting the backend.
+Default database configuration:
 
-**Do not commit database passwords, JWT secrets, or other credentials to GitHub.**
+| Property | Value |
+|---|---|
+| Database | dashboard_db |
+| Host | localhost |
+| Port | 5432 |
+| Username | postgres |
+| Password | Environment variable |
 
-### 3. Start the backend
+### 3. Configure Environment Variables
 
-From the repository root:
+Refer to `backend/.env.example` for the required configuration.
+
+| Variable | Purpose |
+|---|---|
+| SERVER_PORT | Backend application port |
+| DB_URL | PostgreSQL connection URL |
+| DB_USERNAME | PostgreSQL username |
+| DB_PASSWORD | PostgreSQL password |
+| JWT_SECRET | Secure JWT signing key |
+| JWT_EXPIRATION | JWT expiration duration |
+| DDL_AUTO | Hibernate schema management |
+
+For Windows PowerShell:
+
+```powershell
+$env:SERVER_PORT="8080"
+$env:DB_URL="jdbc:postgresql://localhost:5432/dashboard_db"
+$env:DB_USERNAME="postgres"
+$env:DB_PASSWORD="YOUR_DATABASE_PASSWORD"
+$env:JWT_SECRET="YOUR_SECURE_RANDOM_SECRET"
+$env:JWT_EXPIRATION="86400000"
+$env:DDL_AUTO="validate"
+```
+
+Replace the placeholder values with your local credentials and a securely generated JWT key compatible with the application's signing algorithm.
+
+For a fresh, empty local development database, initialize the schema using the appropriate Hibernate configuration before switching to `validate`.
+
+Spring Boot does not automatically load `.env` files. Configure environment variables through the terminal or IDE run configuration.
+
+Never commit actual credentials to GitHub.
+
+### 4. Build the Backend
+
+Navigate to the backend directory:
+
+```powershell
+cd backend
+```
+
+Using Maven Wrapper on Windows:
+
+```powershell
+.\mvnw.cmd clean compile
+```
+
+Using Maven:
 
 ```bash
-cd backend
+mvn clean compile
+```
+
+### 5. Start the Backend
+
+Windows:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Alternatively:
+
+```bash
 mvn spring-boot:run
 ```
 
-The Spring Boot API is configured to run at:
+Backend URL:
 
-```text
 http://localhost:8080
-```
 
-### 4. Start the frontend
+### 6. Start the Frontend
 
-Open a second terminal from the repository root:
+Open another terminal from the repository root.
 
 ```bash
 cd client
@@ -139,83 +380,374 @@ npm install
 npm start
 ```
 
-The Webpack development server is configured for:
+Frontend URL:
 
-```text
 http://localhost:3000
+
+The Webpack development server is configured to proxy `/api` requests to the Spring Boot backend on port `8080`.
+
+---
+
+## API Documentation
+
+Swagger UI provides interactive documentation for the backend REST APIs.
+
+| Resource | URL |
+|---|---|
+| Backend | http://localhost:8080 |
+| Frontend | http://localhost:3000 |
+| Swagger UI | http://localhost:8080/swagger-ui/index.html |
+| OpenAPI JSON | http://localhost:8080/v3/api-docs |
+
+### API Modules
+
+| Module | Responsibility |
+|---|---|
+| Authentication | Registration and login |
+| Workspaces | Workspace management |
+| Dashboards | Dashboard CRUD operations |
+| Widgets | Widget configuration |
+| Datasets | Dataset and record management |
+| Dynamic Queries | Aggregation, filtering and grouping |
+| Metrics | KPI and chart calculations |
+| Exports | CSV and Excel reports |
+
+### JWT Authentication
+
+Protected API requests require a valid JWT token.
+
+```http
+Authorization: Bearer YOUR_JWT_TOKEN
 ```
 
-The client development server proxies requests beginning with `/api` to the backend on port `8080`.
+To authenticate using Swagger:
 
-## Development workflow
+1. Open Swagger UI.
+2. Execute the login endpoint.
+3. Copy the JWT token from the response.
+4. Click the Authorize button.
+5. Paste the token.
+6. Execute the protected APIs.
 
-The team uses a branch-based Git workflow:
+---
+
+## Standardized Error Responses
+
+The backend uses centralized exception handling to provide consistent API error responses.
+
+Example:
+
+```json
+{
+    "timestamp": "2026-12-14T10:00:00Z",
+    "status": 400,
+    "error": "Bad Request",
+    "message": "Request validation failed",
+    "path": "/api/widgets",
+    "validationErrors": {
+        "title": "Title is required"
+    }
+}
+```
+
+### Supported HTTP Status Codes
+
+| Status | Description |
+|---|---|
+| 200 | Successful request |
+| 201 | Resource created |
+| 400 | Invalid request |
+| 401 | Authentication required |
+| 403 | Access denied |
+| 404 | Resource not found |
+| 405 | HTTP method not supported |
+| 409 | Database constraint violation |
+| 415 | Unsupported content type |
+| 500 | Internal server error |
+
+---
+
+## Testing Strategy
+
+The project uses unit tests, controller tests and planned database integration tests to verify backend functionality.
+
+### Test Modules
+
+| Test Class | Purpose |
+|---|---|
+| DashboardQueryServiceTest | Query validation, caching and authorization |
+| MetricServiceTest | KPI and metric calculations |
+| DatasetServiceTest | Dataset management and workspace isolation |
+| WidgetConfigServiceTest | Widget management and authorization |
+| ExportServiceTest | CSV and Excel export |
+| CacheConfigTest | Caffeine cache behavior |
+| DashboardQueryControllerTest | REST API validation |
+| GlobalExceptionHandlerTest | Standardized exception responses |
+
+### Run Backend Tests
+
+```powershell
+cd backend
+.\mvnw.cmd clean test
+```
+
+### Run a Specific Test
+
+```powershell
+.\mvnw.cmd "-Dtest=DashboardQueryServiceTest" test
+```
+
+### Build the Frontend
+
+From the repository root:
+
+```bash
+cd client
+npm run build
+```
+
+### Test Database
+
+H2 is used for fast, isolated automated tests.
+
+PostgreSQL is used for application persistence and database-specific integration verification.
+
+The test profile can be activated using:
+
+```java
+@ActiveProfiles("test")
+```
+
+H2 compatibility mode does not replace real PostgreSQL integration testing.
+
+### Verification Status
+
+Final test execution, test results, code coverage and performance measurements will be documented after complete project testing.
+
+---
+
+## Performance Optimization
+
+The backend uses Caffeine caching to reduce repeated database operations.
+
+### Cache Configuration
+
+| Cache | Purpose |
+|---|---|
+| queryResults | Dynamic aggregation results |
+| metricSummaries | Calculated metric summaries |
+| allowedFields | Supported query field metadata |
+
+The intended default cache configuration includes:
+
+- Maximum size of 1,000 entries per configured cache.
+- Five-minute expiration after writing.
+- Workspace-specific cache isolation.
+- Cache invalidation following relevant data modifications.
+
+### Performance Benchmark
+
+| Operation | Target | Result |
+|---|---|---|
+| Cached dynamic query | Below 100 ms | Pending |
+| KPI retrieval | Below 100 ms when cached | Pending |
+| Dashboard loading | Responsive user experience | Pending |
+| CSV export | Successful and accurate export | Pending |
+| Excel export | Successful and accurate export | Pending |
+
+---
+
+## Security Practices
+
+The project is designed around the following security principles:
+
+- JWT-based stateless authentication.
+- BCrypt password hashing.
+- Role-based authorization.
+- Workspace ownership verification.
+- Strict dynamic query field validation.
+- Protected dataset and export endpoints.
+- Authorization checks before cached result retrieval.
+- Restricted cross-origin access.
+- Standardized security error responses.
+- Environment-based credential management.
+- Prevention of sensitive internal error disclosure.
+
+Actual environment files, database passwords, production JWT secrets, build output and dependency folders must not be committed.
+
+The `.env.example` file contains configuration placeholders only.
+
+---
+
+## Development Roadmap
+
+### Week 1 — Foundation and Security
+
+- Spring Boot project setup.
+- PostgreSQL integration.
+- Hibernate entity relationships.
+- JWT authentication.
+- Role-based authorization.
+- Workspace and dashboard management.
+
+### Week 2 — Dynamic Query Engine
+
+- JPA Criteria API implementation.
+- Dynamic GROUP BY operations.
+- SUM and COUNT aggregation.
+- Additional AVG, MIN and MAX operations.
+- Query field validation.
+- Dynamic filtering and sorting.
+- Unit test implementation.
+
+### Week 3 — Performance and Frontend Integration
+
+- Caffeine cache integration.
+- Cache invalidation.
+- Workspace-specific cache isolation.
+- React dashboard builder.
+- Interactive data visualization.
+- Drag-and-drop dashboard integration.
+- Performance benchmarking.
+
+### Week 4 — Export and Project Completion
+
+- CSV export.
+- Excel export using Apache POI.
+- Global exception handling.
+- Database constraint violation handling.
+- Swagger/OpenAPI documentation.
+- Automated testing.
+- Environment configuration.
+- End-to-end verification.
+- Final project documentation.
+
+---
+
+## Project Completion Status
+
+| Module | Status |
+|---|---|
+| Backend foundation | Verification pending |
+| JWT authentication | Verification pending |
+| Workspace authorization | Verification pending |
+| Dataset management | Verification pending |
+| Widget management | Verification pending |
+| Dynamic Criteria API | Verification pending |
+| Caffeine caching | Verification pending |
+| CSV and Excel export | Verification pending |
+| Global exception handling | Verification pending |
+| Swagger documentation | Verification pending |
+| Unit and controller tests | Execution pending |
+| Environment configuration | Verification pending |
+| React API integration | Integration verification pending |
+| Drag-and-drop dashboard | Verification pending |
+| Performance benchmarking | Pending |
+| End-to-end testing | Pending |
+
+---
+
+## Team Contributions
+
+The project is developed collaboratively by the six-member **RecursionDev Team**.
+
+| Team Member | Responsibility |
+|---|---|
+| Member 1 | Backend integration, code review, build coordination, testing and release |
+| Member 2 | Authentication, JWT and backend security |
+| Member 3 | Workspace and dashboard APIs |
+| Member 4 | Widgets, datasets, dynamic queries and metrics |
+| Member 5 | Frontend application shell, authentication and core screens |
+| Member 6 | Dashboard builder, visualizations and API integration |
+
+Individual contributions are tracked through GitHub commits, issues and Pull Requests.
+
+---
+
+## Git Branching Strategy
 
 | Branch | Purpose |
 |---|---|
-| `main` | Stable, reviewed code |
-| `develop` | Shared integration branch |
-| `feature/<task-name>` | Individual feature or fix |
+| main | Stable and reviewed code |
+| develop | Shared integration branch |
+| feature/* | Individual feature development |
+| fix/* | Bug fixes |
 
-Recommended contribution flow:
+### Contribution Workflow
 
-1. Pick or create a GitHub Issue describing the task.
-2. Update your local `develop` branch.
-3. Create a focused feature branch from `develop`.
-4. Commit work with clear messages and push the feature branch.
-5. Open a Pull Request targeting `develop`.
-6. Request review, address feedback, and ensure relevant checks pass.
-7. Merge to `develop` only after review; release reviewed changes from `develop` to `main`.
+1. Create or select a GitHub Issue.
+2. Update the local develop branch.
+3. Create a feature branch.
+4. Implement the assigned functionality.
+5. Commit changes using meaningful messages.
+6. Push the feature branch.
+7. Open a Pull Request targeting develop.
+8. Request code review.
+9. Resolve feedback and merge after approval.
 
-Before switching branches, commit or stash local changes. Do not force-push shared branches or merge branches with unresolved conflicts.
+Do not force-push shared branches or merge unresolved conflicts.
 
-## Team contributions
+### Conventional Commits
 
-The project is being developed by a six-member team. The current responsibility split is:
+```text
+feat: add dynamic aggregation engine
+fix: resolve workspace authorization issue
+test: add query service unit tests
+docs: update API documentation
+chore: configure environment variables
+refactor: improve dataset service architecture
+perf: optimize dashboard query caching
+```
 
-| Team role | Main responsibility |
-|---|---|
-| Member 1 | Backend integration, code review, build coordination, testing and release |
-| Member 2 | Backend authentication and security |
-| Member 3 | Backend workspace and dashboard APIs |
-| Member 4 | Backend widgets, datasets, query/metrics and related API work |
-| Member 5 | Frontend application shell, authentication and core screens |
-| Member 6 | Frontend dashboard experience, visualizations and API integration |
+Maintain consistent and meaningful contributions throughout the development lifecycle.
 
-Replace the member labels with the contributors' GitHub usernames and refine responsibilities to match the work actually merged. GitHub's Contributors panel is generated from commit history; use commits authored with each member's linked GitHub identity and merged into the default branch so contributions can be attributed correctly.
+---
 
-## Screenshots and demo
+## Screenshots and Demo
 
-Add current application screenshots to a folder such as `docs/screenshots/` and embed them here once the team has captured the latest working UI.
+Application screenshots will be added after successful integration and testing.
 
-Suggested screenshots:
+Planned screenshots:
 
-- Authentication screen
-- Workspace view
+- Login and registration
+- Workspace management
 - Dashboard overview
-- Dashboard builder
+- Dynamic dashboard builder
 - Dataset management
-- Metrics and visualizations
+- KPI cards and charts
+- Swagger API documentation
+- CSV and Excel export
+- Successful test execution
 
-Only include screenshots of features that are currently working in the shared project.
+Suggested directory:
 
-## Testing and quality
+```text
+docs/screenshots/
+```
 
-Before opening or approving a Pull Request:
+---
 
-- Build the backend with `mvn test`.
-- Build the frontend with `npm run build`.
-- Test the affected user flow locally.
-- Check API errors, validation, loading and empty states where relevant.
-- Never commit secrets, local environment files, build output, or dependency folders.
+## Future Enhancements
 
-## Roadmap
+- Advanced dashboard customization.
+- Shared workspace collaboration.
+- Additional chart types.
+- Scheduled report generation.
+- Advanced analytics and filtering.
+- Redis-based distributed caching.
+- Cloud deployment.
+- Docker containerization.
+- Continuous integration and deployment.
 
-Planned work should be tracked through GitHub Issues and the project board. Update this section as priorities are agreed by the team; do not mark a planned feature as complete until it has been implemented, reviewed, and tested.
+---
 
-## Contributing
+## Repository
 
-Contributions from the RecursionDev team should follow the issue and Pull Request workflow above. Keep Pull Requests focused, describe the reason for the change, list how it was tested, and link the related issue.
+**GitHub:** https://github.com/RecursionDev/dynamic-data-dashboard
+
+**Developed by:** RecursionDev Team
+
+**Project:** Axlero — Dynamic Data Dashboard Builder
 
 ---
 

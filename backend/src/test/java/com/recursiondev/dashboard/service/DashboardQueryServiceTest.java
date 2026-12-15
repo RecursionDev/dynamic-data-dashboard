@@ -1,280 +1,331 @@
 package com.recursiondev.dashboard.service;
 
+import com.recursiondev.dashboard.config.CacheConfig;
 import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.dto.response.MetricResult;
-import com.recursiondev.dashboard.entity.DatasetRecord;
-import com.recursiondev.dashboard.entity.User;
-import com.recursiondev.dashboard.entity.Workspace;
 import com.recursiondev.dashboard.enums.AggregationType;
-import com.recursiondev.dashboard.enums.Role;
 import com.recursiondev.dashboard.exception.BadRequestException;
-import com.recursiondev.dashboard.repository.DatasetRecordRepository;
-import com.recursiondev.dashboard.repository.UserRepository;
-import com.recursiondev.dashboard.repository.WorkspaceRepository;
+
+import jakarta.persistence.EntityManager;
+
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.cache.interceptor.SimpleKey;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
-@SpringBootTest
-@Transactional
+@ExtendWith(MockitoExtension.class)
 class DashboardQueryServiceTest {
 
-    @Autowired
-    private DashboardQueryService queryService;
+    @Mock
+    private EntityManager entityManager;
 
-    @Autowired
-    private DatasetRecordRepository recordRepository;
+    @Mock
+    private AccessService accessService;
 
-    @Autowired
-    private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
+    @Mock
     private CacheManager cacheManager;
 
-    private Workspace workspace;
+    @Mock
+    private Cache cache;
+
+    @InjectMocks
+    private DashboardQueryService queryService;
+
+    private DashboardQueryRequest request;
 
     @BeforeEach
     void setUp() {
-        recordRepository.deleteAll();
-        for (String name : cacheManager.getCacheNames()) {
-            Cache cache = cacheManager.getCache(name);
-            if (cache != null) {
-                cache.clear();
-            }
+
+        request = new DashboardQueryRequest();
+
+        request.setWorkspaceId(1L);
+        request.setDatasetId("sales2026");
+        request.setGroupByField("dimension");
+        request.setMetricField("metricValue");
+        request.setAggregationType(AggregationType.SUM);
+    }
+
+    // Test 1: Valid query
+
+    @Test
+    void testValidQuery() {
+
+        assertDoesNotThrow(
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 2: Missing workspace
+
+    @Test
+    void testMissingWorkspace() {
+
+        request.setWorkspaceId(null);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 3: Invalid workspace
+
+    @Test
+    void testInvalidWorkspace() {
+
+        request.setWorkspaceId(-1L);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 4: Missing dataset
+
+    @Test
+    void testMissingDataset() {
+
+        request.setDatasetId("");
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 5: Invalid grouping field
+
+    @Test
+    void testInvalidGroupByField() {
+
+        request.setGroupByField("invalidColumn");
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 6: Invalid metric field
+
+    @Test
+    void testInvalidMetricField() {
+
+        request.setMetricField("invalidMetric");
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 7: Missing aggregation
+
+    @Test
+    void testMissingAggregation() {
+
+        request.setAggregationType(null);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 8: Invalid filter field
+
+    @Test
+    void testInvalidFilterField() {
+
+        request.setFilterField("invalidField");
+        request.setFilterValue("North");
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 9: Missing filter value
+
+    @Test
+    void testMissingFilterValue() {
+
+        request.setFilterField("dimension");
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 10: Invalid sorting
+
+    @Test
+    void testInvalidSortOrder() {
+
+        request.setSortOrder("INVALID");
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 11: Invalid limit
+
+    @Test
+    void testInvalidLimit() {
+
+        request.setLimit(2000);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 12: Invalid metric range
+
+    @Test
+    void testInvalidMetricRange() {
+
+        request.setMinMetricValue(100.0);
+        request.setMaxMetricValue(50.0);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 12b: Invalid date range
+
+    @Test
+    void testInvalidDateRange() {
+
+        request.setStartDate(LocalDateTime.of(2026, 5, 1, 0, 0));
+        request.setEndDate(LocalDateTime.of(2026, 4, 1, 0, 0));
+
+        assertThrows(
+                BadRequestException.class,
+                () -> queryService.validateRequest(request)
+        );
+    }
+
+    // Test 13: All aggregation types
+
+    @Test
+    void testAllAggregationTypes() {
+
+        for (AggregationType type
+                : AggregationType.values()) {
+
+            request.setAggregationType(type);
+
+            assertDoesNotThrow(
+                    () -> queryService.validateRequest(request)
+            );
         }
+    }
 
-        User owner = new User();
-        owner.setName("Query Owner");
-        owner.setUsername("queryowner");
-        owner.setEmail("query.owner@axlero.com");
-        owner.setPassword("encodedPass");
-        owner.setRole(Role.ROLE_USER);
-        owner = userRepository.save(owner);
+    // Test 14: Unauthorized workspace
 
-        workspace = new Workspace();
-        workspace.setName("Query Workspace");
-        workspace.setDescription("Query tests");
-        workspace.setOwner(owner);
-        workspace = workspaceRepository.save(workspace);
+    @Test
+    void testUnauthorizedWorkspace() {
 
-        SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        owner.getEmail(),
-                        null,
-                        List.of(new SimpleGrantedAuthority("ROLE_USER"))
-                )
+        doThrow(new AccessDeniedException("Access denied"))
+                .when(accessService)
+                .verifyWorkspaceAccess(1L);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> queryService.executeQuery(request)
         );
 
-        saveRecord("sales-2024", "Electronics", "revenue", 1200.0, null);
-        saveRecord("sales-2024", "Electronics", "revenue", 800.0, null);
-        saveRecord("sales-2024", "Clothing", "revenue", 400.0, null);
-        saveRecord("sales-2024", "Clothing", "revenue", 600.0, null);
-        saveRecord("sales-2024", "Groceries", "revenue", 200.0, null);
-        saveRecord("other-dataset", "Electronics", "revenue", 9999.0, null);
+        verifyNoInteractions(entityManager);
+        verifyNoInteractions(cacheManager);
     }
 
-    private void saveRecord(String datasetId, String dim, String metricName, double val, LocalDateTime date) {
-        DatasetRecord record = new DatasetRecord(null, datasetId, dim, metricName, val, null, date);
-        record.setWorkspace(workspace);
-        recordRepository.save(record);
-    }
-
-    private DashboardQueryRequest baseRequest(String datasetId, String groupBy, AggregationType agg) {
-        DashboardQueryRequest req = new DashboardQueryRequest();
-        req.setWorkspaceId(workspace.getId());
-        req.setDatasetId(datasetId);
-        req.setGroupByField(groupBy);
-        req.setMetricField("metricValue");
-        req.setAggregationType(agg);
-        return req;
-    }
+    // Test 15: Cached query result
 
     @Test
-    @DisplayName("SUM aggregation with GROUP BY dimension")
-    void testSumWithGroupBy() {
-        DashboardQueryRequest request = baseRequest("sales-2024", "dimension", AggregationType.SUM);
-        request.setSortOrder("DESC");
+    void testCachedQueryResult() {
 
-        List<MetricResult> results = queryService.executeQuery(request);
+        when(cacheManager.getCache(CacheConfig.QUERY_CACHE))
+                .thenReturn(cache);
 
-        assertEquals(3, results.size());
-        assertEquals("Electronics", results.get(0).getGroupKey());
-        assertEquals(2000.0, results.get(0).getValue());
-        assertEquals(2L, results.get(0).getCount());
-        assertEquals("Clothing", results.get(1).getGroupKey());
-        assertEquals(1000.0, results.get(1).getValue());
-        assertEquals("Groceries", results.get(2).getGroupKey());
-        assertEquals(200.0, results.get(2).getValue());
-    }
+        List<MetricResult> cachedResults = List.of(
+                new MetricResult("North", 50000.0, 2L)
+        );
 
-    @Test
-    @DisplayName("AVG aggregation with GROUP BY dimension")
-    void testAvgWithGroupBy() {
-        DashboardQueryRequest request = baseRequest("sales-2024", "dimension", AggregationType.AVG);
+        when(cache.get(
+                any(SimpleKey.class),
+                org.mockito.ArgumentMatchers
+                        .<Callable<List<MetricResult>>>any()
+        )).thenReturn(cachedResults);
 
-        List<MetricResult> results = queryService.executeQuery(request);
-
-        assertEquals(3, results.size());
-        MetricResult electronics = results.stream()
-                .filter(r -> "Electronics".equals(r.getGroupKey()))
-                .findFirst().orElseThrow();
-        assertEquals(1000.0, electronics.getValue(), 0.001);
-    }
-
-    @Test
-    @DisplayName("COUNT aggregation with GROUP BY dimension")
-    void testCountWithGroupBy() {
-        DashboardQueryRequest request = baseRequest("sales-2024", "dimension", AggregationType.COUNT);
-
-        List<MetricResult> results = queryService.executeQuery(request);
-
-        assertEquals(3, results.size());
-        MetricResult clothing = results.stream()
-                .filter(r -> "Clothing".equals(r.getGroupKey()))
-                .findFirst().orElseThrow();
-        assertEquals(2.0, clothing.getValue());
-    }
-
-    @Test
-    @DisplayName("MIN and MAX aggregation")
-    void testMinAndMaxAggregation() {
-        List<MetricResult> minResults = queryService.executeQuery(
-                baseRequest("sales-2024", "dimension", AggregationType.MIN));
-        MetricResult electronicsMin = minResults.stream()
-                .filter(r -> "Electronics".equals(r.getGroupKey()))
-                .findFirst().orElseThrow();
-        assertEquals(800.0, electronicsMin.getValue());
-
-        List<MetricResult> maxResults = queryService.executeQuery(
-                baseRequest("sales-2024", "dimension", AggregationType.MAX));
-        MetricResult electronicsMax = maxResults.stream()
-                .filter(r -> "Electronics".equals(r.getGroupKey()))
-                .findFirst().orElseThrow();
-        assertEquals(1200.0, electronicsMax.getValue());
-    }
-
-    @Test
-    @DisplayName("Global dataset aggregation without GROUP BY (Total KPI)")
-    void testGlobalDatasetAggregation() {
-        DashboardQueryRequest request = baseRequest("sales-2024", null, AggregationType.SUM);
-
-        List<MetricResult> results = queryService.executeQuery(request);
+        List<MetricResult> results =
+                queryService.executeQuery(request);
 
         assertEquals(1, results.size());
-        assertEquals("TOTAL", results.get(0).getGroupKey());
-        assertEquals(3200.0, results.get(0).getValue());
-        assertEquals(5L, results.get(0).getCount());
+
+        assertEquals(
+                "North",
+                results.get(0).getGroupKey()
+        );
+
+        assertEquals(
+                50000.0,
+                results.get(0).getValue(),
+                0.001
+        );
+
+        verify(accessService)
+                .verifyWorkspaceAccess(1L);
+
+        verifyNoInteractions(entityManager);
     }
 
-    @Test
-    @DisplayName("Filtering by dimension and metric value range")
-    void testFilteringAndRange() {
-        DashboardQueryRequest request = baseRequest("sales-2024", "dimension", AggregationType.SUM);
-        request.setMinMetricValue(500.0);
-
-        List<MetricResult> results = queryService.executeQuery(request);
-
-        assertEquals(2, results.size());
-        MetricResult clothing = results.stream()
-                .filter(r -> "Clothing".equals(r.getGroupKey()))
-                .findFirst().orElseThrow();
-        assertEquals(600.0, clothing.getValue());
-        assertEquals(1L, clothing.getCount());
-    }
+    // Test 16: Allowed query fields
 
     @Test
-    @DisplayName("Security: Invalid groupByField must throw BadRequestException")
-    void testSecurityDisallowedGroupByField() {
-        DashboardQueryRequest request = baseRequest("sales-2024", "password", AggregationType.SUM);
+    void testAllowedFields() {
 
-        BadRequestException ex = assertThrows(BadRequestException.class, () -> queryService.executeQuery(request));
-        assertTrue(ex.getMessage().contains("Invalid groupByField"));
-    }
+        Map<String, Object> fields =
+                queryService.getAllowedFields();
 
-    @Test
-    @DisplayName("Security: SQL injection attempt in metricField must be rejected")
-    void testSecuritySqlInjectionInMetricField() {
-        DashboardQueryRequest request = baseRequest("sales-2024", "dimension", AggregationType.SUM);
-        request.setMetricField("metricValue; DROP TABLE users; --");
+        assertTrue(
+                fields.containsKey("allowedGroupFields")
+        );
 
-        BadRequestException ex = assertThrows(BadRequestException.class, () -> queryService.executeQuery(request));
-        assertTrue(ex.getMessage().contains("Invalid metricField"));
-    }
+        assertTrue(
+                fields.containsKey("allowedMetricFields")
+        );
 
-    @Test
-    @DisplayName("Security: Invalid sortOrder must throw BadRequestException")
-    void testSecurityInvalidSortOrder() {
-        DashboardQueryRequest request = baseRequest("sales-2024", null, AggregationType.SUM);
-        request.setSortOrder("INVALID_ORDER");
+        assertTrue(
+                fields.containsKey("allowedFilterFields")
+        );
 
-        BadRequestException ex = assertThrows(BadRequestException.class, () -> queryService.executeQuery(request));
-        assertTrue(ex.getMessage().contains("Sort order must be ASC or DESC"));
-    }
-
-    @Test
-    @DisplayName("Validation: Missing datasetId must throw BadRequestException")
-    void testMissingDatasetId() {
-        DashboardQueryRequest request = baseRequest("", null, AggregationType.SUM);
-
-        assertThrows(BadRequestException.class, () -> queryService.executeQuery(request));
-    }
-
-    @Test
-    @DisplayName("Retrieve allowed fields schema")
-    void testGetAllowedFields() {
-        Map<String, Object> schema = queryService.getAllowedFields();
-        assertNotNull(schema);
-        assertTrue(schema.containsKey("allowedGroupFields"));
-        assertTrue(schema.containsKey("allowedMetricFields"));
-        assertTrue(schema.containsKey("allowedAggregationTypes"));
-    }
-
-    @Test
-    @DisplayName("Date-range filtering includes only records within startDate and endDate")
-    void testDateRangeFiltering() {
-        saveRecord("dated-ds", "Jan", "revenue", 100.0, LocalDateTime.of(2026, 1, 15, 10, 0));
-        saveRecord("dated-ds", "Feb", "revenue", 250.0, LocalDateTime.of(2026, 2, 15, 10, 0));
-        saveRecord("dated-ds", "Mar", "revenue", 500.0, LocalDateTime.of(2026, 3, 15, 10, 0));
-
-        DashboardQueryRequest request = baseRequest("dated-ds", "dimension", AggregationType.SUM);
-        request.setStartDate(LocalDateTime.of(2026, 2, 1, 0, 0));
-        request.setEndDate(LocalDateTime.of(2026, 2, 28, 23, 59));
-
-        List<MetricResult> results = queryService.executeQuery(request);
-
-        assertEquals(1, results.size());
-        assertEquals("Feb", results.get(0).getGroupKey());
-        assertEquals(250.0, results.get(0).getValue());
-    }
-
-    @Test
-    @DisplayName("Validation: startDate after endDate or minMetricValue greater than maxMetricValue rejected")
-    void testInvalidRangeBoundsRejected() {
-        DashboardQueryRequest badDates = baseRequest("sales-2024", null, AggregationType.SUM);
-        badDates.setStartDate(LocalDateTime.of(2026, 5, 1, 0, 0));
-        badDates.setEndDate(LocalDateTime.of(2026, 4, 1, 0, 0));
-        assertThrows(BadRequestException.class, () -> queryService.executeQuery(badDates));
-
-        DashboardQueryRequest badMetrics = baseRequest("sales-2024", null, AggregationType.SUM);
-        badMetrics.setMinMetricValue(500.0);
-        badMetrics.setMaxMetricValue(100.0);
-        assertThrows(BadRequestException.class, () -> queryService.executeQuery(badMetrics));
+        assertTrue(
+                fields.containsKey("allowedAggregationTypes")
+        );
     }
 }

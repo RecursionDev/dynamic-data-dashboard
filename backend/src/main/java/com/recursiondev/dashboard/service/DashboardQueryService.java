@@ -206,6 +206,12 @@ public class DashboardQueryService {
         if (request.getLimit() != null && (request.getLimit() < 1 || request.getLimit() > 1000)) {
             throw new BadRequestException("Limit must be between 1 and 1000");
         }
+        if(request.getMinMetricValue() != null &&
+                request.getMaxMetricValue() != null &&
+                request.getMinMetricValue() > request.getMaxMetricValue()) {
+            throw new BadRequestException(
+                    "minMetricValue cannot be greater than maxMetricValue");
+        }
     }
 
     private boolean hasText(String value) {

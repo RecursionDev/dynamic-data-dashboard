@@ -6,15 +6,17 @@ import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.servers.Server;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.List;
+
 @Configuration
 public class OpenApiConfig {
 
-    private static final String SECURITY_SCHEME =
-            "bearerAuth";
+    public static final String SECURITY_SCHEME = "bearerAuth";
 
     @Bean
     public OpenAPI dashboardOpenAPI() {
@@ -22,24 +24,23 @@ public class OpenApiConfig {
         return new OpenAPI()
 
                 .info(new Info()
-
-                        .title(
-                                "Dynamic Data Dashboard Builder API"
-                        )
-
-                        .description(
-                                "Enterprise Dashboard as a Service "
-                                        + "platform for Axlero. Supports JWT "
-                                        + "authentication, workspace management, "
-                                        + "dynamic aggregation, widget management, "
-                                        + "caching and CSV/Excel exports."
-                        )
-
+                        .title("Dynamic Data Dashboard Builder API")
                         .version("1.0.0")
-
+                        .description(
+                                "Axlero Enterprise Dashboard Platform. "
+                                        + "Provides authentication, workspace "
+                                        + "management, dynamic queries, widgets, "
+                                        + "metrics and CSV/Excel exports."
+                        )
                         .contact(new Contact()
                                 .name("RecursionDev Team"))
                 )
+
+                .servers(List.of(
+                        new Server()
+                                .url("/")
+                                .description("Application Server")
+                ))
 
                 .addSecurityItem(
                         new SecurityRequirement()
@@ -51,10 +52,12 @@ public class OpenApiConfig {
                                 .addSecuritySchemes(
                                         SECURITY_SCHEME,
                                         new SecurityScheme()
-                                                .name(SECURITY_SCHEME)
                                                 .type(SecurityScheme.Type.HTTP)
                                                 .scheme("bearer")
                                                 .bearerFormat("JWT")
+                                                .description(
+                                                        "Enter your JWT token"
+                                                )
                                 )
                 );
     }

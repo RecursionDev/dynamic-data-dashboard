@@ -35,9 +35,9 @@ public class DashboardQueryRequest {
     private LocalDateTime endDate;
 
     private String sortOrder;
-
-    @Min(1)
-    @Max(1000)
+  
+    @Min(value = 1, message = "Limit must be at least 1")
+    @Max(value = 100, message = "Limit cannot exceed 100")
     private Integer limit;
 
     public DashboardQueryRequest() {

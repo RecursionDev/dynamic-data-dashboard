@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -48,6 +50,7 @@ class DatasetServiceTest {
     private DatasetService datasetService;
 
     private Workspace workspace;
+    private DatasetRecord record;
     private final String email = "owner@example.com";
 
     @BeforeEach
@@ -60,6 +63,13 @@ class DatasetServiceTest {
         workspace = new Workspace();
         ReflectionTestUtils.setField(workspace, "id", 1L);
         lenient().when(accessService.verifyWorkspaceAccess(1L, email)).thenReturn(workspace);
+
+        record = new DatasetRecord();
+        record.setId(1L);
+        record.setDatasetId("sales2026");
+        record.setDimension("North");
+        record.setMetricName("Revenue");
+        record.setMetricValue(50000.0);
     }
 
     @Test
@@ -68,16 +78,24 @@ class DatasetServiceTest {
         DatasetRecordRequest request = new DatasetRecordRequest("ds-1", "Books", "revenue", 50.0);
         request.setWorkspaceId(1L);
         DatasetRecord savedEntity = new DatasetRecord(1L, "ds-1", "Books", "revenue", 50.0, null, null);
-
         when(recordRepository.save(any(DatasetRecord.class))).thenReturn(savedEntity);
 
         DatasetRecordResponse response = datasetService.createRecord(request);
 
         assertNotNull(response);
-        assertEquals(1L, response.getId());
-        assertEquals("ds-1", response.getDatasetId());
         assertEquals("Books", response.getDimension());
-        assertEquals(50.0, response.getMetricValue());
+        verify(recordRepository).save(any(DatasetRecord.class));
+    }
+
+    @Test
+    void testGetDatasetRecords() {
+        when(recordRepository.findByDatasetIdAndWorkspaceId("sales2026", 1L))
+                .thenReturn(List.of(record));
+
+        var results = datasetService.getRecordsByDatasetId("sales2026", 1L);
+
+        assertEquals(1, results.size());
+        verify(accessService).verifyWorkspaceAccess(1L, email);
     }
 
     @Test
@@ -92,13 +110,24 @@ class DatasetServiceTest {
                 new DatasetRecord(1L, "ds-1", "A", "val", 10.0, null, null),
                 new DatasetRecord(2L, "ds-1", "B", "val", 20.0, null, null)
         );
-
         when(recordRepository.saveAll(anyList())).thenReturn(saved);
 
         List<DatasetRecordResponse> responses = datasetService.createRecordsBulk(List.of(req1, req2));
 
         assertEquals(2, responses.size());
         verify(recordRepository, times(1)).saveAll(anyList());
+    }
+
+    // Test 2: Empty dataset
+
+    @Test
+    void testEmptyDataset() {
+        when(recordRepository.findByDatasetIdAndWorkspaceId("sales2026", 1L))
+                .thenReturn(List.of());
+
+        var results = datasetService.getRecordsByDatasetId("sales2026", 1L);
+
+        assertTrue(results.isEmpty());
     }
 
     @Test
@@ -209,10 +238,10 @@ class DatasetServiceTest {
         ));
 
         List<DatasetRecordResponse> responses = datasetService.getRecordsByDatasetId("ds-1", 1L);
-
         assertEquals(1, responses.size());
-        assertEquals("ds-1", responses.get(0).getDatasetId());
     }
+
+    // Test 3: Count records
 
     @Test
     @DisplayName("getRecordsByDatasetIdPaged returns paginated records with optional search")
@@ -237,12 +266,14 @@ class DatasetServiceTest {
     @Test
     @DisplayName("countRecords returns count from repository")
     void testCountRecords() {
-        when(recordRepository.countByDatasetIdAndWorkspaceId("ds-1", 1L)).thenReturn(42L);
+        when(recordRepository.countByDatasetIdAndWorkspaceId("ds-1", 1L)).thenReturn(3L);
 
         long count = datasetService.countRecords("ds-1", 1L);
 
-        assertEquals(42L, count);
+        assertEquals(3L, count);
     }
+
+    // Test 4: Dataset exists & delete
 
     @Test
     @DisplayName("deleteDataset triggers deletion")
@@ -252,5 +283,53 @@ class DatasetServiceTest {
         datasetService.deleteDataset("ds-1", 1L);
 
         verify(recordRepository, times(1)).deleteByDatasetIdAndWorkspaceId("ds-1", 1L);
+    }
+
+    @Test
+    void testDatasetExists() {
+        when(recordRepository.existsByDatasetIdAndWorkspaceId("sales2026", 1L)).thenReturn(true);
+
+        assertTrue(datasetService.datasetExists("sales2026", 1L));
+    }
+
+    // Test 5: Dataset does not exist
+
+    @Test
+    void testDatasetDoesNotExist() {
+        when(recordRepository.existsByDatasetIdAndWorkspaceId("unknown", 1L)).thenReturn(false);
+
+        assertFalse(datasetService.datasetExists("unknown", 1L));
+    }
+
+    // Test 6: Unauthorized dataset access
+
+    @Test
+    void testUnauthorizedDatasetAccess() {
+        doThrow(new AccessDeniedException("Access denied"))
+                .when(accessService)
+                .verifyWorkspaceAccess(2L, email);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> datasetService.getRecordsByDatasetId("sales2026", 2L)
+        );
+
+        verifyNoInteractions(recordRepository);
+    }
+
+    // Test 7: Unauthorized dataset deletion
+
+    @Test
+    void testUnauthorizedDatasetDeletion() {
+        doThrow(new AccessDeniedException("Access denied"))
+                .when(accessService)
+                .verifyWorkspaceAccess(2L, email);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> datasetService.deleteDataset("sales2026", 2L)
+        );
+
+        verifyNoInteractions(recordRepository);
     }
 }

@@ -31,3 +31,40 @@ build/
 
 ### VS Code ###
 .vscode/
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+application-local.properties
+application-local.yml
+
+# Maven build output
+target/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# VS Code
+.vscode/
+
+# Logs
+logs/
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Java compiled files
+*.class
+
+# Test reports
+surefire-reports/
+failsafe-reports/
+
+# Temporary export files
+exports/

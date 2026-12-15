@@ -14,13 +14,15 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface DatasetRecordRepository extends
-        JpaRepository<DatasetRecord, Long>,
+public interface DatasetRecordRepository
+        extends JpaRepository<DatasetRecord, Long>,
         JpaSpecificationExecutor<DatasetRecord> {
 
     List<DatasetRecord> findByDatasetId(String datasetId);
 
     List<DatasetRecord> findByDatasetIdOrderByRecordDateDesc(String datasetId);
+
+    Page<DatasetRecord> findByDatasetId(String datasetId, Pageable pageable);
 
     long countByDatasetId(String datasetId);
 
