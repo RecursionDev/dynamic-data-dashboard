@@ -1,5 +1,5 @@
 import React from "react";
-import PageHeading from "../components/layout/PageHeading";
+import PageHeading from "../../components/layout/PageHeading";
 
 function LegalPage({ privacy }) {
   return (

@@ -12,9 +12,9 @@ import {
   ChartNoAxesCombined
 } from "lucide-react";
 
-import { DatasetContext } from "../context/DatasetContext";
-import PageHeading from "../components/layout/PageHeading";
-import EmptyState from "../components/layout/EmptyState";
+import { DatasetContext } from "../../context/DatasetContext";
+import PageHeading from "../../components/layout/PageHeading";
+import EmptyState from "../../components/layout/EmptyState";
 
 export default function Overview() {
   const { dashboards } = useContext(DatasetContext);

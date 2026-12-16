@@ -10,7 +10,7 @@ import {
   Database,
   AlertCircle
 } from "lucide-react";
-import { DatasetContext } from "../context/DatasetContext";
+import { DatasetContext } from "../../context/DatasetContext";
 
 
 const OPERATIONS = ["SUM", "COUNT", "AVERAGE", "MIN", "MAX"];

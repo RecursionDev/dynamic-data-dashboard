@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 
-import PageHeading from "../components/layout/PageHeading";
+import PageHeading from "../../components/layout/PageHeading";
 import "./Settings.css";
 
 export default function SettingsPage() {

@@ -16,10 +16,10 @@ import {
 } from "lucide-react";
 import ExcelJS from "exceljs";
 
-import { DatasetContext } from "../context/DatasetContext";
-import PageHeading from "../components/layout/PageHeading";
-import EmptyState from "../components/layout/EmptyState";
-import parseCSV from "../utils/csvParser";
+import { DatasetContext } from "../../context/DatasetContext";
+import PageHeading from "../../components/layout/PageHeading";
+import EmptyState from "../../components/layout/EmptyState";
+import parseCSV from "../../utils/csvParser";
 import "./Datasets.css";
 
 export default function Datasets() {

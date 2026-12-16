@@ -8,10 +8,10 @@ import {
   UserRound,
   ArrowRight
 } from "lucide-react";
-import api from "../services/api";
+import api from "../../services/api";
 import "./Auth.css";
 
-export default function AuthPage() {
+export default function AuthPage({ onAuthenticated }) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -34,6 +34,26 @@ export default function AuthPage() {
       return;
     }
 
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+
+    if (isRegister && (cleanName.length < 2 || cleanName.length > 80)) {
+      setMessage("Name must be between 2 and 80 characters.");
+      return;
+    }
+
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setMessage("Please enter a valid email address.");
+      return;
+    }
+
+    if (!password || password.length > 72 || (isRegister && password.length < 8)) {
+      setMessage(isRegister
+        ? "Password must be between 8 and 72 characters."
+        : "Please enter your password.");
+      return;
+    }
+
     if (isRegister && password !== confirmPassword) {
       setMessage("Passwords do not match.");
       return;
@@ -42,23 +62,21 @@ export default function AuthPage() {
     setLoading(true);
 
     try {
-      const endpoint = isRegister
-        ? "/auth/signup"
-        : "/auth/login";
+      // Obtain the CSRF cookie before sending an authentication request.
+      await api.get("/auth/csrf");
+
+      const endpoint = isRegister ? "/auth/signup" : "/auth/login";
 
       const payload = isRegister
-        ? { username: name.trim(), email: email.trim(), password }
-        : { email: email.trim(), password };
+        ? { username: cleanName, email: cleanEmail, password }
+        : { email: cleanEmail, password };
 
-      const response = await api.post(endpoint, payload);
-      const token = response.data?.token;
+      await api.post(endpoint, payload);
+      onAuthenticated?.();
 
-      if (!token) {
-        throw new Error("Authentication succeeded but no token was returned.");
-      }
-
-      localStorage.setItem("accessToken", token);
-      navigate("/", { replace: true });
+      // The backend sets the HttpOnly access_token cookie.
+      // Do not read or store the JWT in localStorage.
+      navigate("/overview", { replace: true });
     } catch (error) {
       console.error("Authentication error:", error);
 
@@ -145,6 +163,8 @@ export default function AuthPage() {
                   <input
                     type="text"
                     placeholder="Enter your full name"
+                    minLength={2}
+                    maxLength={80}
                     value={name}
                     onChange={event => setName(event.target.value)}
                     required
@@ -175,6 +195,7 @@ export default function AuthPage() {
                   <input
                     type="password"
                     placeholder="Enter your password"
+                    maxLength={72}
                     value={password}
                     onChange={event => setPassword(event.target.value)}
                     minLength={8}
@@ -192,9 +213,10 @@ export default function AuthPage() {
                   <input
                     type="password"
                     placeholder="Confirm your password"
+                    minLength={8}
+                    maxLength={72}
                     value={confirmPassword}
                     onChange={event => setConfirmPassword(event.target.value)}
-                    minLength={8}
                     required
                   />
                 </span>

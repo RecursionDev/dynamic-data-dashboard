@@ -1,24 +1,22 @@
+import React, { useState, useEffect } from "react";
+import { Routes, Route, Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { PanelsTopLeft } from "lucide-react";
+
 import Sidebar from "./components/layout/Sidebar";
 import Header from "./components/layout/Header";
 import EmptyState from "./components/layout/EmptyState";
-import Overview from "./pages/Overview";
-import Dashboards from "./pages/Dashboards";
-import Datasets from "./pages/Datasets";
-import Workspaces from "./pages/Workspaces";
-import SettingsPage from "./pages/SettingsPage";
-import Builder from "./pages/Builder";
-import LegalPage from "./pages/LegalPage";
-import "./pages/Datasets.css";
-import "./pages/Workspaces.css";
-import "./pages/Settings.css";
-import AuthPage from "./pages/Auth";
-import React, { useState, useEffect } from "react";
-import { DatasetContext } from "./context/DatasetContext";
-import Metrics from "./pages/Metrics";
-import { Routes, Route, Link, useLocation } from "react-router-dom";
-import { PanelsTopLeft } from "lucide-react";
 
+import Overview from "./pages/overview/Overview";
+import Dashboards from "./pages/dashboards/Dashboards";
+import Datasets from "./pages/datasets/Datasets";
+import Metrics from "./pages/metrics/Metrics";
+import Workspaces from "./pages/workspaces/Workspaces";
+import Builder from "./pages/builder/Builder";
+import SettingsPage from "./pages/settings/SettingsPage";
+import LegalPage from "./pages/legal/LegalPage";
+import AuthPage from "./pages/auth/Auth";
 
+import api from "./services/api";
 
 function NotFound() {
   return (
@@ -32,79 +30,72 @@ function NotFound() {
 
 export default function App() {
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const [authStatus, setAuthStatus] = useState("checking");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [datasets, setDatasets] = useState(() => {
-  try {
-    return JSON.parse(
-      localStorage.getItem("databoard_saved_datasets") || "[]"
-    );
-  } catch (error) {
-    console.error("Unable to load saved datasets", error);
-    return [];
-  }
-});
-  const [dashboards, setDashboards] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("databoard_saved_dashboards") || "[]"); }
-    catch { return []; }
-  });
+
   useEffect(() => {
-  try {
-    localStorage.setItem(
-      "databoard_saved_dashboards",
-      JSON.stringify(dashboards)
+    let active = true;
+
+    api.get("/auth/validate")
+      .then(({ data }) => {
+        if (active) {
+          setAuthStatus(
+            data?.valid === true ? "authenticated" : "unauthenticated"
+          );
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAuthStatus("unauthenticated");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleLogout() {
+    try {
+      await api.get("/auth/csrf");
+      await api.post("/auth/logout");
+      setAuthStatus("unauthenticated");
+      navigate("/login", { replace: true });
+    } catch (error) {
+      console.error("Logout failed:", error);
+    }
+  }
+
+  const isAuthPage = [
+    "/login",
+    "/register",
+    "/forgot-password"
+  ].includes(location.pathname);
+
+  if (authStatus === "checking") {
+    return <div className="auth-loading">Checking your session...</div>;
+  }
+
+  if (isAuthPage) {
+    return authStatus === "authenticated"
+      ? <Navigate to="/overview" replace />
+      : <AuthPage onAuthenticated={() => setAuthStatus("authenticated")} />;
+  }
+
+  if (location.pathname === "/") {
+    return (
+      <Navigate
+        to={authStatus === "authenticated" ? "/overview" : "/register"}
+        replace
+      />
     );
-  } catch (error) {
-    console.error("Unable to persist dashboards", error);
   }
-}, [dashboards]);
-  const [metrics, setMetrics] = useState(() => {
-  try {
-    return JSON.parse(localStorage.getItem("databoard_saved_metrics") || "[]");
-  } catch {
-    return [];
+
+  if (authStatus !== "authenticated") {
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
-});
-const [workspaces, setWorkspaces] = useState(() => {
-  try {
-    return JSON.parse(localStorage.getItem("databoard_saved_workspaces") || "[]");
-  } catch {
-    return [];
-  }
-});
- useEffect(() => {
-  try {
-    localStorage.setItem("databoard_saved_metrics", JSON.stringify(metrics));
-  } catch (error) {
-    console.error("Unable to persist metrics in this browser", error);
-  }
-}, [metrics]);
-useEffect(() => {
-  try {
-    localStorage.setItem(
-      "databoard_saved_datasets",
-      JSON.stringify(datasets)
-    );
-  } catch (error) {
-    console.error("Unable to persist datasets", error);
-  }
-}, [datasets]);
-useEffect(() => {
-  try {
-    localStorage.setItem(
-      "databoard_saved_workspaces",
-      JSON.stringify(workspaces)
-    );
-  } catch (error) {
-    console.error("Unable to persist workspaces", error);
-  }
-}, [workspaces]);
-  if (
-  location.pathname === "/login" ||
-  location.pathname === "/register" ||
-  location.pathname === "/forgot-password"
-) {
-  return <AuthPage />;
-}
 
   return (
     <div className="app-shell">
@@ -117,36 +108,26 @@ useEffect(() => {
       )}
 
       <div className={`sidebar-wrap ${menuOpen ? "sidebar-open" : ""}`}>
-        <Sidebar close={() => setMenuOpen(false)} />
+        <Sidebar close={() => setMenuOpen(false)} onLogout={handleLogout} />
       </div>
 
       <div className="main-area">
         <Header onMenu={() => setMenuOpen(true)} />
 
-        <DatasetContext.Provider value={{
-  datasets,
-  setDatasets,
-  dashboards,
-  setDashboards,
-  metrics,
-  setMetrics,
-  workspaces,
-  setWorkspaces
-}}>
-          <Routes>
-            <Route path="/" element={<Overview />} />
-            <Route path="/dashboards" element={<Dashboards />} />
-            <Route path="/datasets" element={<Datasets />} />
-            <Route path="/metrics" element={<Metrics />} />
-            <Route path="/workspaces" element={<Workspaces />} />
-            <Route path="/builder" element={<Builder />} />
-            <Route path="/builder/:dashboardId" element={<Builder />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/privacy" element={<LegalPage privacy />} />
-            <Route path="/terms" element={<LegalPage privacy={false} />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </DatasetContext.Provider>
+        <Routes>
+          <Route path="/" element={<Navigate to="/register" replace />} />
+          <Route path="/overview" element={<Overview />} />
+          <Route path="/dashboards" element={<Dashboards />} />
+          <Route path="/datasets" element={<Datasets />} />
+          <Route path="/metrics" element={<Metrics />} />
+          <Route path="/workspaces" element={<Workspaces />} />
+          <Route path="/builder" element={<Builder />} />
+          <Route path="/builder/:dashboardId" element={<Builder />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/privacy" element={<LegalPage privacy />} />
+          <Route path="/terms" element={<LegalPage privacy={false} />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
 
         <footer className="footer">
           <span>Dynamic Data Dashboard Builder</span>

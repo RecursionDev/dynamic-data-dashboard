@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useContext } from "react";
 import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -7,12 +7,21 @@ import {
   ChartNoAxesCombined,
   BriefcaseBusiness,
   Settings,
-  X
+  X,
+  LogOut
 } from "lucide-react";
 
-export default function Sidebar({ close }) {
+import { DatasetContext } from "../../context/DatasetContext";
+
+export default function Sidebar({ close, onLogout }) {
+  const { workspaces, selectedWorkspaceId } = useContext(DatasetContext);
+
+  const selectedWorkspace = workspaces.find(
+    workspace => String(workspace.id) === String(selectedWorkspaceId)
+  );
+
   const links = [
-    { name: "Overview", path: "/", icon: LayoutDashboard },
+    { name: "Overview", path: "/overview", icon: LayoutDashboard },
     { name: "Dashboards", path: "/dashboards", icon: PanelsTopLeft },
     { name: "Datasets", path: "/datasets", icon: Database },
     { name: "Metrics", path: "/metrics", icon: ChartNoAxesCombined },
@@ -33,8 +42,10 @@ export default function Sidebar({ close }) {
       <div className="workspace">
         <div className="workspace-avatar">W</div>
         <div>
-          <strong>My Workspace</strong>
-          <small>Personal workspace</small>
+          <strong>{selectedWorkspace?.name || "No workspace selected"}</strong>
+          <small>
+            {selectedWorkspace ? "Active workspace" : "Select a workspace"}
+          </small>
         </div>
       </div>
 
@@ -45,7 +56,7 @@ export default function Sidebar({ close }) {
           <NavLink
             key={path}
             to={path}
-            end={path === "/"}
+            end={path === "/overview"}
             className={({ isActive }) =>
               `nav-link ${isActive ? "active" : ""}`
             }
@@ -63,6 +74,15 @@ export default function Sidebar({ close }) {
           <strong>Your Account</strong>
           <small>Workspace member</small>
         </div>
+        <button
+          type="button"
+          className="logout-button"
+          onClick={onLogout}
+          aria-label="Sign out"
+          title="Sign out"
+        >
+          <LogOut size={18} />
+        </button>
       </div>
     </aside>
   );

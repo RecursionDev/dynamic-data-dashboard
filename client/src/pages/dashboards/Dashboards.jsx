@@ -3,9 +3,9 @@ import React, { useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, PanelsTopLeft, Trash2 } from "lucide-react";
 
-import { DatasetContext } from "../context/DatasetContext";
-import PageHeading from "../components/layout/PageHeading";
-import EmptyState from "../components/layout/EmptyState";
+import { DatasetContext } from "../../context/DatasetContext";
+import PageHeading from "../../components/layout/PageHeading";
+import EmptyState from "../../components/layout/EmptyState";
 
 export default function Dashboards() {
   const { dashboards, setDashboards } = useContext(DatasetContext);

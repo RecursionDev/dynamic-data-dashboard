@@ -1,4 +1,1 @@
-
-import { createContext } from "react";
-
-export const DatasetContext = createContext(null);
+export { DatasetContext } from "./AppDataContext";

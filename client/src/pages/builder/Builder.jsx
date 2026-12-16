@@ -13,11 +13,11 @@ import {
   AlertCircle
 } from "lucide-react";
 
-import { DatasetContext } from "../context/DatasetContext";
-import PageHeading from "../components/layout/PageHeading";
-import EmptyState from "../components/layout/EmptyState";
-import ChartPreview from "../components/charts/ChartPreview";
-import { getNumericColumns } from "../utils/chartHelpers";
+import { DatasetContext } from "../../context/DatasetContext";
+import PageHeading from "../../components/layout/PageHeading";
+import EmptyState from "../../components/layout/EmptyState";
+import ChartPreview from "../../components/charts/ChartPreview";
+import { getNumericColumns } from "../../utils/chartHelpers";
 
 function Builder() {
   const { datasets, dashboards, setDashboards } = useContext(DatasetContext);

@@ -4,17 +4,16 @@ import {
   PanelsTopLeft
 } from "lucide-react";
 
-import { DatasetContext } from "../context/DatasetContext";
-import api from "../services/api";
-import PageHeading from "../components/layout/PageHeading";
+import { DatasetContext } from "../../context/DatasetContext";
+import api from "../../services/api";
+import PageHeading from "../../components/layout/PageHeading";
 import "./Workspaces.css";
 
 export default function Workspaces() {
-  const { dashboards, workspaces, setWorkspaces } = useContext(DatasetContext);
+  const { dashboards, workspaces, setWorkspaces, selectedWorkspaceId, setSelectedWorkspaceId } = useContext(DatasetContext);
 
   const [workspaceName, setWorkspaceName] = useState("");
   const [editingId, setEditingId] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -33,8 +32,8 @@ export default function Workspaces() {
 
         if (active) {
           setWorkspaces(records);
-          setSelectedId(currentId => {
-            const stillExists = records.some(item => item.id === currentId);
+          setSelectedWorkspaceId(currentId => {
+            const stillExists = records.some(item => String(item.id) === String(currentId));
             return stillExists ? currentId : records[0]?.id ?? null;
           });
         }
@@ -60,7 +59,7 @@ export default function Workspaces() {
   }, [setWorkspaces]);
 
   const selectedWorkspace = workspaces.find(
-    item => item.id === selectedId
+    item => String(item.id) === String(selectedWorkspaceId)
   );
 
   const assignedDashboards = selectedWorkspace
@@ -82,7 +81,7 @@ export default function Workspaces() {
 
     const duplicate = workspaces.some(
       item =>
-        item.id !== editingId &&
+        String(item.id) !== String(editingId) &&
         item.name?.toLowerCase() === cleanName.toLowerCase()
     );
 
@@ -106,17 +105,17 @@ export default function Workspaces() {
 
         setWorkspaces(previous =>
           previous.map(item =>
-            item.id === editingId ? updatedWorkspace : item
+            String(item.id) === String(editingId) ? updatedWorkspace : item
           )
         );
 
-        setSelectedId(updatedWorkspace.id);
+        setSelectedWorkspaceId(updatedWorkspace.id);
       } else {
         const response = await api.post("/workspaces", payload);
         const newWorkspace = response.data;
 
         setWorkspaces(previous => [...previous, newWorkspace]);
-        setSelectedId(newWorkspace.id);
+        setSelectedWorkspaceId(newWorkspace.id);
       }
 
       setWorkspaceName("");
@@ -155,12 +154,12 @@ export default function Workspaces() {
       await api.delete(`/workspaces/${id}`);
 
       setWorkspaces(previous =>
-        previous.filter(item => item.id !== id)
+        previous.filter(item => String(item.id) !== String(id))
       );
 
-      if (selectedId === id) {
-        const remaining = workspaces.filter(item => item.id !== id);
-        setSelectedId(remaining[0]?.id ?? null);
+      if (String(selectedWorkspaceId) === String(id)) {
+        const remaining = workspaces.filter(item => String(item.id) !== String(id));
+        setSelectedWorkspaceId(remaining[0]?.id ?? null);
       }
 
       if (editingId === id) {
@@ -259,13 +258,13 @@ export default function Workspaces() {
                   <div
                     key={workspace.id}
                     className={`workspace-item ${
-                      selectedId === workspace.id ? "active" : ""
+                      String(selectedWorkspaceId) === String(workspace.id) ? "active" : ""
                     }`}
                   >
                     <button
                       type="button"
                       className="workspace-select"
-                      onClick={() => setSelectedId(workspace.id)}
+                      onClick={() => setSelectedWorkspaceId(workspace.id)}
                     >
                       <BriefcaseBusiness size={19} />
                       <span>
@@ -287,10 +286,10 @@ export default function Workspaces() {
                         type="button"
                         className="workspace-delete"
                         onClick={() => deleteWorkspace(workspace.id)}
-                        disabled={deletingId === workspace.id}
+                        disabled={String(deletingId) === String(workspace.id)}
                         title="Delete workspace"
                       >
-                        {deletingId === workspace.id ? "Deleting..." : "Delete"}
+                        {String(deletingId) === String(workspace.id) ? "Deleting..." : "Delete"}
                       </button>
                     </div>
                   </div>
