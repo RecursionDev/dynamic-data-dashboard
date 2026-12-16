@@ -7,12 +7,16 @@ import jakarta.validation.constraints.Size;
 public record SignupRequest(
 
         @NotBlank(message = "Username is required")
+        @Size(min = 2, max = 80, message = "Username must be between 2 and 80 characters")
         String username,
 
-        @Email(message = "Invalid email")
-        @NotBlank(message = "Email is required") String email,
+        @NotBlank(message = "Email is required")
+        @Email(message = "Please enter a valid email address")
+        @Size(max = 254, message = "Email is too long")
+        String email,
 
-        @Size(min = 8, message = "Password must be at least 8 characters")
+        @NotBlank(message = "Password is required")
+        @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
         String password
 
 ) {}

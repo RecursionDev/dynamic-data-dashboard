@@ -21,47 +21,57 @@ public class MetricService {
         this.queryService = queryService;
     }
 
-    /**
-     * Compute a single aggregate KPI metric for a dataset.
-     */
-    public MetricResult computeKpi(String datasetId, String metricField, AggregationType aggregationType) {
+    public MetricResult computeKpi(
+            String datasetId,
+            String metricField,
+            AggregationType aggregationType,
+            String email) {
+
         DashboardQueryRequest request = new DashboardQueryRequest();
         request.setDatasetId(datasetId);
         request.setMetricField(metricField);
         request.setAggregationType(aggregationType);
 
-        List<MetricResult> results = queryService.executeQuery(request);
+        List<MetricResult> results = queryService.executeQuery(request, email);
         return results.isEmpty() ? new MetricResult("TOTAL", 0.0, 0L) : results.get(0);
     }
 
-    /**
-     * Compute summary metrics (SUM, AVG, MIN, MAX, COUNT) for a dataset.
-     */
-    @Cacheable(value = CacheConfig.METRIC_CACHE, key = "#datasetId + '-' + #metricField")
-    public Map<String, Double> getSummaryMetrics(String datasetId, String metricField) {
+    @Cacheable(
+            value = CacheConfig.METRIC_CACHE,
+            key = "#email + '-' + #datasetId + '-' + #metricField"
+    )
+    public Map<String, Double> getSummaryMetrics(
+            String datasetId,
+            String metricField,
+            String email) {
+
         Map<String, Double> summary = new LinkedHashMap<>();
 
         for (AggregationType type : AggregationType.values()) {
-            MetricResult result = computeKpi(datasetId, metricField, type);
+            MetricResult result = computeKpi(datasetId, metricField, type, email);
             summary.put(type.name(), result.getValue());
         }
 
         return summary;
     }
 
-    /**
-     * Compute grouped metrics for charts (e.g. Bar, Line, Pie).
-     */
-    public List<MetricResult> computeChartData(String datasetId, String groupByField, String metricField, AggregationType aggregationType) {
+    public List<MetricResult> computeChartData(
+            String datasetId,
+            String groupByField,
+            String metricField,
+            AggregationType aggregationType,
+            String email) {
+
         DashboardQueryRequest request = new DashboardQueryRequest();
         request.setDatasetId(datasetId);
         request.setGroupByField(groupByField);
         request.setMetricField(metricField);
         request.setAggregationType(aggregationType);
 
-        return queryService.executeQuery(request);
+        return queryService.executeQuery(request, email);
     }
+
     public String generateMetric(MetricRequest request) {
-       return "Metric: " + request.getMetric() + ", Group By: " + request.getGroupBy();
+        return "Metric: " + request.getMetric() + ", Group By: " + request.getGroupBy();
     }
 }

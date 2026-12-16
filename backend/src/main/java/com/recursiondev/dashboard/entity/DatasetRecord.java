@@ -6,7 +6,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "dataset_records", indexes = {
         @Index(name = "idx_dataset_records_dataset_id", columnList = "datasetId"),
-        @Index(name = "idx_dataset_records_dimension", columnList = "dimension")
+        @Index(name = "idx_dataset_records_dimension", columnList = "dimension"),
+        @Index(name = "idx_dataset_records_owner_id", columnList = "owner_id")
 })
 public class DatasetRecord {
 
@@ -16,6 +17,10 @@ public class DatasetRecord {
 
     @Column(nullable = false, length = 100)
     private String datasetId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_id", nullable = true)
+    private User owner;
 
     @Column(length = 150)
     private String dimension;
@@ -82,6 +87,14 @@ public class DatasetRecord {
 
     public void setDatasetId(String datasetId) {
         this.datasetId = datasetId;
+    }
+
+    public User getOwner() {
+        return owner;
+    }
+
+    public void setOwner(User owner) {
+        this.owner = owner;
     }
 
     public String getDimension() {

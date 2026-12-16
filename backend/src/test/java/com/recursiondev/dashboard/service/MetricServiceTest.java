@@ -15,10 +15,13 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class MetricServiceTest {
+
+    private static final String EMAIL = "owner@example.com";
 
     @Mock
     private DashboardQueryService queryService;
@@ -27,26 +30,29 @@ class MetricServiceTest {
     private MetricService metricService;
 
     @Test
-    @DisplayName("computeKpi returns single MetricResult")
+    @DisplayName("computeKpi passes authenticated owner to query service")
     void testComputeKpi() {
-        when(queryService.executeQuery(any(DashboardQueryRequest.class)))
+        when(queryService.executeQuery(any(DashboardQueryRequest.class), eq(EMAIL)))
                 .thenReturn(List.of(new MetricResult("TOTAL", 5000.0, 10L)));
 
-        MetricResult result = metricService.computeKpi("sales-dataset", "metricValue", AggregationType.SUM);
+        MetricResult result = metricService.computeKpi(
+                "sales-dataset", "metricValue", AggregationType.SUM, EMAIL);
 
         assertNotNull(result);
         assertEquals("TOTAL", result.getGroupKey());
         assertEquals(5000.0, result.getValue());
         assertEquals(10L, result.getCount());
+        verify(queryService).executeQuery(any(DashboardQueryRequest.class), eq(EMAIL));
     }
 
     @Test
-    @DisplayName("getSummaryMetrics computes all 5 aggregation types")
+    @DisplayName("getSummaryMetrics computes all five aggregation types for the owner")
     void testGetSummaryMetrics() {
-        when(queryService.executeQuery(any(DashboardQueryRequest.class)))
+        when(queryService.executeQuery(any(DashboardQueryRequest.class), eq(EMAIL)))
                 .thenReturn(List.of(new MetricResult("TOTAL", 100.0, 5L)));
 
-        Map<String, Double> summary = metricService.getSummaryMetrics("sales-dataset", "metricValue");
+        Map<String, Double> summary =
+                metricService.getSummaryMetrics("sales-dataset", "metricValue", EMAIL);
 
         assertNotNull(summary);
         assertEquals(5, summary.size());
@@ -55,20 +61,24 @@ class MetricServiceTest {
         assertTrue(summary.containsKey("AVG"));
         assertTrue(summary.containsKey("MIN"));
         assertTrue(summary.containsKey("MAX"));
+        verify(queryService, times(5))
+                .executeQuery(any(DashboardQueryRequest.class), eq(EMAIL));
     }
 
     @Test
-    @DisplayName("computeChartData delegates to query service")
+    @DisplayName("computeChartData passes authenticated owner to query service")
     void testComputeChartData() {
-        when(queryService.executeQuery(any(DashboardQueryRequest.class)))
+        when(queryService.executeQuery(any(DashboardQueryRequest.class), eq(EMAIL)))
                 .thenReturn(List.of(
                         new MetricResult("Electronics", 2000.0, 2L),
                         new MetricResult("Clothing", 1000.0, 2L)
                 ));
 
-        List<MetricResult> results = metricService.computeChartData("sales-dataset", "dimension", "metricValue", AggregationType.SUM);
+        List<MetricResult> results = metricService.computeChartData(
+                "sales-dataset", "dimension", "metricValue", AggregationType.SUM, EMAIL);
 
         assertEquals(2, results.size());
         assertEquals("Electronics", results.get(0).getGroupKey());
+        verify(queryService).executeQuery(any(DashboardQueryRequest.class), eq(EMAIL));
     }
 }

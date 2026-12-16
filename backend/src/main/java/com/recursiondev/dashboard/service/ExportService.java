@@ -15,9 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-/**
- * Generates downloadable CSV and Excel (.xlsx) reports for datasets and dynamic query results.
- */
 @Service
 public class ExportService {
 
@@ -40,37 +37,24 @@ public class ExportService {
         this.dashboardQueryService = dashboardQueryService;
     }
 
-    /**
-     * Exports all records of a dataset as a UTF-8 CSV byte array.
-     */
-    public byte[] exportDatasetToCsv(String datasetId) {
-        List<DatasetRecordResponse> records = fetchDatasetRecordsOrThrow(datasetId);
+    public byte[] exportDatasetToCsv(String datasetId, String email) {
+        List<DatasetRecordResponse> records = fetchDatasetRecordsOrThrow(datasetId, email);
         StringBuilder csv = new StringBuilder();
         appendCsvRow(csv, (Object[]) DATASET_HEADERS);
 
         for (DatasetRecordResponse record : records) {
-            appendCsvRow(
-                    csv,
-                    record.getId(),
-                    record.getDatasetId(),
-                    record.getDimension(),
-                    record.getSecondaryDimension(),
-                    record.getMetricName(),
-                    record.getMetricValue(),
-                    formatDate(record.getRecordDate()),
-                    formatDate(record.getCreatedAt())
-            );
+            appendCsvRow(csv, record.getId(), record.getDatasetId(), record.getDimension(),
+                    record.getSecondaryDimension(), record.getMetricName(), record.getMetricValue(),
+                    formatDate(record.getRecordDate()), formatDate(record.getCreatedAt()));
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /**
-     * Exports all records of a dataset as an Apache POI Excel (.xlsx) workbook.
-     */
-    public byte[] exportDatasetToExcel(String datasetId) {
-        List<DatasetRecordResponse> records = fetchDatasetRecordsOrThrow(datasetId);
+    public byte[] exportDatasetToExcel(String datasetId, String email) {
+        List<DatasetRecordResponse> records = fetchDatasetRecordsOrThrow(datasetId, email);
 
-        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        try (Workbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Dataset Records");
             writeHeaderRow(workbook, sheet, DATASET_HEADERS);
 
@@ -95,11 +79,8 @@ public class ExportService {
         }
     }
 
-    /**
-     * Executes a dynamic dashboard query and exports aggregated results as CSV.
-     */
-    public byte[] exportQueryResultsToCsv(DashboardQueryRequest request) {
-        List<MetricResult> results = dashboardQueryService.executeQuery(request);
+    public byte[] exportQueryResultsToCsv(DashboardQueryRequest request, String email) {
+        List<MetricResult> results = dashboardQueryService.executeQuery(request, email);
         StringBuilder csv = new StringBuilder();
         appendCsvRow(csv, (Object[]) QUERY_HEADERS);
 
@@ -109,13 +90,11 @@ public class ExportService {
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /**
-     * Executes a dynamic dashboard query and exports aggregated results as an Excel (.xlsx) workbook.
-     */
-    public byte[] exportQueryResultsToExcel(DashboardQueryRequest request) {
-        List<MetricResult> results = dashboardQueryService.executeQuery(request);
+    public byte[] exportQueryResultsToExcel(DashboardQueryRequest request, String email) {
+        List<MetricResult> results = dashboardQueryService.executeQuery(request, email);
 
-        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        try (Workbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Query Results");
             writeHeaderRow(workbook, sheet, QUERY_HEADERS);
 
@@ -135,9 +114,6 @@ public class ExportService {
         }
     }
 
-    /**
-     * Produces a safe filename component from a user-supplied dataset identifier.
-     */
     public String sanitizeFileNamePart(String raw) {
         if (raw == null || raw.isBlank()) {
             return "export";
@@ -145,13 +121,17 @@ public class ExportService {
         return raw.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
 
-    private List<DatasetRecordResponse> fetchDatasetRecordsOrThrow(String datasetId) {
+    private List<DatasetRecordResponse> fetchDatasetRecordsOrThrow(String datasetId, String email) {
         if (datasetId == null || datasetId.isBlank()) {
             throw new BadRequestException("datasetId must not be blank");
         }
-        List<DatasetRecordResponse> records = datasetService.getRecordsByDatasetId(datasetId);
+
+        List<DatasetRecordResponse> records =
+                datasetService.getRecordsByDatasetId(datasetId, email);
+
         if (records == null || records.isEmpty()) {
-            throw new ResourceNotFoundException("No records found for datasetId: " + datasetId);
+            throw new ResourceNotFoundException(
+                    "No records found for datasetId: " + datasetId);
         }
         return records;
     }
@@ -204,10 +184,7 @@ public class ExportService {
         String text = value.toString();
         boolean needsQuotes = text.contains(",") || text.contains("\"")
                 || text.contains("\n") || text.contains("\r");
-        if (!needsQuotes) {
-            return text;
-        }
-        return "\"" + text.replace("\"", "\"\"") + "\"";
+        return needsQuotes ? "\"" + text.replace("\"", "\"\"") + "\"" : text;
     }
 
     private String formatDate(java.time.LocalDateTime dateTime) {

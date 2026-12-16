@@ -49,10 +49,13 @@ public class DashboardQueryService {
      * @param request the dashboard query specification
      * @return list of MetricResult containing grouped keys, aggregated values, and record counts
      */
-    @Cacheable(value = CacheConfig.QUERY_CACHE, key = "#request.datasetId + '-' + #request.groupByField + '-' + #request.metricField + '-' + #request.aggregationType + '-' + #request.filterField + '-' + #request.filterValue + '-' + #request.minMetricValue + '-' + #request.maxMetricValue + '-' + #request.sortOrder + '-' + #request.limit")
-    public List<MetricResult> executeQuery(DashboardQueryRequest request) {
+    @Cacheable(value = CacheConfig.QUERY_CACHE, key = "#email + '-' + #request.datasetId + '-' + #request.groupByField + '-' + #request.metricField + '-' + #request.aggregationType + '-' + #request.filterField + '-' + #request.filterValue + '-' + #request.minMetricValue + '-' + #request.maxMetricValue + '-' + #request.sortOrder + '-' + #request.limit")
+    public List<MetricResult> executeQuery(DashboardQueryRequest request, String email) {
         if (request == null) {
             throw new BadRequestException("DashboardQueryRequest cannot be null");
+        }
+        if (email == null || email.isBlank()) {
+            throw new BadRequestException("Authenticated user email is required");
         }
 
         validateRequest(request);
@@ -64,6 +67,7 @@ public class DashboardQueryService {
         // 1. Build Filter Predicates (WHERE clause)
         List<Predicate> predicates = new ArrayList<>();
         predicates.add(cb.equal(root.get("datasetId"), request.getDatasetId()));
+        predicates.add(cb.equal(root.get("owner").get("email"), email));
 
         if (request.getFilterField() != null && !request.getFilterField().isBlank()
                 && request.getFilterValue() != null && !request.getFilterValue().isBlank()) {

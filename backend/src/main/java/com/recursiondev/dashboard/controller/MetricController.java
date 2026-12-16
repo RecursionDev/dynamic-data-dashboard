@@ -7,6 +7,7 @@ import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.service.MetricService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,9 +24,7 @@ public class MetricController {
     }
 
     @PostMapping
-    public String generateMetric(
-            @Valid @RequestBody MetricRequest request) {
-
+    public String generateMetric(@Valid @RequestBody MetricRequest request) {
         return metricService.generateMetric(request);
     }
 
@@ -33,19 +32,26 @@ public class MetricController {
     public ResponseEntity<ApiResponse<MetricResult>> getKpi(
             @RequestParam String datasetId,
             @RequestParam(defaultValue = "metricValue") String metricField,
-            @RequestParam(defaultValue = "SUM") AggregationType aggregationType
-    ) {
-        MetricResult result = metricService.computeKpi(datasetId, metricField, aggregationType);
+            @RequestParam(defaultValue = "SUM") AggregationType aggregationType,
+            Authentication authentication) {
+
+        MetricResult result = metricService.computeKpi(
+                datasetId, metricField, aggregationType, authentication.getName());
+
         return ResponseEntity.ok(ApiResponse.success("KPI computed successfully", result));
     }
 
     @GetMapping("/summary")
     public ResponseEntity<ApiResponse<Map<String, Double>>> getSummary(
             @RequestParam String datasetId,
-            @RequestParam(defaultValue = "metricValue") String metricField
-    ) {
-        Map<String, Double> summary = metricService.getSummaryMetrics(datasetId, metricField);
-        return ResponseEntity.ok(ApiResponse.success("Summary metrics computed successfully", summary));
+            @RequestParam(defaultValue = "metricValue") String metricField,
+            Authentication authentication) {
+
+        Map<String, Double> summary = metricService.getSummaryMetrics(
+                datasetId, metricField, authentication.getName());
+
+        return ResponseEntity.ok(
+                ApiResponse.success("Summary metrics computed successfully", summary));
     }
 
     @GetMapping("/chart")
@@ -53,9 +59,13 @@ public class MetricController {
             @RequestParam String datasetId,
             @RequestParam String groupByField,
             @RequestParam(defaultValue = "metricValue") String metricField,
-            @RequestParam(defaultValue = "SUM") AggregationType aggregationType
-    ) {
-        List<MetricResult> results = metricService.computeChartData(datasetId, groupByField, metricField, aggregationType);
-        return ResponseEntity.ok(ApiResponse.success("Chart data computed successfully", results));
+            @RequestParam(defaultValue = "SUM") AggregationType aggregationType,
+            Authentication authentication) {
+
+        List<MetricResult> results = metricService.computeChartData(
+                datasetId, groupByField, metricField, aggregationType, authentication.getName());
+
+        return ResponseEntity.ok(
+                ApiResponse.success("Chart data computed successfully", results));
     }
 }

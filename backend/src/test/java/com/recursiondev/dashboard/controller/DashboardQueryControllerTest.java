@@ -15,6 +15,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,6 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @ExtendWith(MockitoExtension.class)
 class DashboardQueryControllerTest {
+
+    private static final String EMAIL = "query-owner@example.com";
 
     private MockMvc mockMvc;
 
@@ -64,9 +68,9 @@ class DashboardQueryControllerTest {
                 new MetricResult("Clothing", 1000.0, 2L)
         );
 
-        when(queryService.executeQuery(any(DashboardQueryRequest.class))).thenReturn(mockResults);
+        when(queryService.executeQuery(any(DashboardQueryRequest.class), eq("query-owner@example.com"))).thenReturn(mockResults);
 
-        mockMvc.perform(post("/api/dashboards/query")
+        mockMvc.perform(post("/api/dashboards/query").principal(new UsernamePasswordAuthenticationToken("query-owner@example.com", "N/A"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -82,7 +86,7 @@ class DashboardQueryControllerTest {
         DashboardQueryRequest request = new DashboardQueryRequest();
         request.setAggregationType(AggregationType.SUM);
 
-        mockMvc.perform(post("/api/dashboards/query")
+        mockMvc.perform(post("/api/dashboards/query").principal(new UsernamePasswordAuthenticationToken("query-owner@example.com", "N/A"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
@@ -97,10 +101,10 @@ class DashboardQueryControllerTest {
         request.setGroupByField("unauthorized_field");
         request.setAggregationType(AggregationType.SUM);
 
-        when(queryService.executeQuery(any(DashboardQueryRequest.class)))
+        when(queryService.executeQuery(any(DashboardQueryRequest.class), eq("query-owner@example.com")))
                 .thenThrow(new BadRequestException("Invalid groupByField: 'unauthorized_field'"));
 
-        mockMvc.perform(post("/api/dashboards/query")
+        mockMvc.perform(post("/api/dashboards/query").principal(new UsernamePasswordAuthenticationToken("query-owner@example.com", "N/A"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())

@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Cookie;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -31,12 +32,25 @@ public class JwtAuthenticationFilter
     ) throws ServletException, IOException {
 
         String header = request.getHeader("Authorization");
+        String token = null;
 
+        // Preserve Bearer-token support for existing API integrations.
         if (header != null && header.startsWith("Bearer ")) {
+            token = header.substring(7).trim();
+        } else {
+            // Browser authentication uses an HttpOnly access_token cookie.
+            Cookie[] cookies = request.getCookies();
+            if (cookies != null) {
+                for (Cookie cookie : cookies) {
+                    if ("access_token".equals(cookie.getName())) {
+                        token = cookie.getValue();
+                        break;
+                    }
+                }
+            }
+        }
 
-            String token = header.substring(7);
-
-            if (jwtService.isTokenValid(token)) {
+        if (token != null && !token.isBlank() && jwtService.isTokenValid(token)) {
 
                 String email = jwtService.extractEmail(token);
 
@@ -49,7 +63,6 @@ public class JwtAuthenticationFilter
 
                 SecurityContextHolder.getContext()
                         .setAuthentication(authentication);
-            }
         }
 
         filterChain.doFilter(request, response);

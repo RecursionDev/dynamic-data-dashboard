@@ -4,8 +4,10 @@ import com.recursiondev.dashboard.dto.request.DashboardQueryRequest;
 import com.recursiondev.dashboard.dto.request.DatasetRecordRequest;
 import com.recursiondev.dashboard.dto.response.MetricResult;
 import com.recursiondev.dashboard.entity.DatasetRecord;
+import com.recursiondev.dashboard.entity.User;
 import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
+import com.recursiondev.dashboard.repository.UserRepository;
 import com.recursiondev.dashboard.service.DashboardQueryService;
 import com.recursiondev.dashboard.service.DatasetService;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,13 +17,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Transactional
 class CacheConfigTest {
+
+    private static final String EMAIL = "cache-owner@example.com";
+    private static final String OTHER_EMAIL = "cache-other-owner@example.com";
 
     @Autowired
     private CacheManager cacheManager;
@@ -35,11 +42,42 @@ class CacheConfigTest {
     @Autowired
     private DatasetRecordRepository recordRepository;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    private User owner;
+    private User otherOwner;
+
+    private User getOrCreateUser(String email, String username) {
+        return userRepository.findByEmail(email).orElseGet(() -> {
+            User user = new User();
+            user.setName(username);
+            user.setUsername(username);
+            user.setEmail(email);
+            user.setPassword("test-password");
+            return userRepository.save(user);
+        });
+    }
+
+    private void saveRecord(String datasetId, String dimension, double value, User user) {
+        DatasetRecord record = new DatasetRecord(datasetId, dimension, "revenue", value);
+        record.setOwner(user);
+        recordRepository.save(record);
+    }
+
+    private DashboardQueryRequest queryRequest(String datasetId) {
+        DashboardQueryRequest request = new DashboardQueryRequest();
+        request.setDatasetId(datasetId);
+        request.setGroupByField("dimension");
+        request.setMetricField("metricValue");
+        request.setAggregationType(AggregationType.SUM);
+        return request;
+    }
+
     @BeforeEach
     void setUp() {
         recordRepository.deleteAll();
 
-        // Clear all caches before each test
         for (String cacheName : cacheManager.getCacheNames()) {
             Cache cache = cacheManager.getCache(cacheName);
             if (cache != null) {
@@ -47,9 +85,11 @@ class CacheConfigTest {
             }
         }
 
-        // Setup test data
-        recordRepository.save(new DatasetRecord("cache-test-ds", "Tech", "revenue", 500.0));
-        recordRepository.save(new DatasetRecord("cache-test-ds", "Tech", "revenue", 700.0));
+        owner = getOrCreateUser(EMAIL, "cache-owner");
+        otherOwner = getOrCreateUser(OTHER_EMAIL, "cache-other-owner");
+
+        saveRecord("cache-test-ds", "Tech", 500.0, owner);
+        saveRecord("cache-test-ds", "Tech", 700.0, owner);
     }
 
     @Test
@@ -64,44 +104,53 @@ class CacheConfigTest {
     @Test
     @DisplayName("Query results are cached on subsequent calls")
     void testQueryResultsAreCached() {
-        DashboardQueryRequest request = new DashboardQueryRequest();
-        request.setDatasetId("cache-test-ds");
-        request.setGroupByField("dimension");
-        request.setMetricField("metricValue");
-        request.setAggregationType(AggregationType.SUM);
+        DashboardQueryRequest request = queryRequest("cache-test-ds");
 
         Cache queryCache = cacheManager.getCache(CacheConfig.QUERY_CACHE);
         assertNotNull(queryCache);
 
-        // First call populates cache
-        List<MetricResult> firstCall = queryService.executeQuery(request);
+        List<MetricResult> firstCall = queryService.executeQuery(request, EMAIL);
         assertEquals(1, firstCall.size());
         assertEquals(1200.0, firstCall.get(0).getValue());
 
-        // Second call should return cached results
-        List<MetricResult> secondCall = queryService.executeQuery(request);
+        List<MetricResult> secondCall = queryService.executeQuery(request, EMAIL);
         assertEquals(firstCall.size(), secondCall.size());
         assertEquals(firstCall.get(0).getValue(), secondCall.get(0).getValue());
     }
 
     @Test
+    @DisplayName("Query cache entries are isolated by authenticated owner")
+    void testQueryCacheIsIsolatedByOwner() {
+        saveRecord("shared-cache-ds", "Other", 900.0, otherOwner);
+        saveRecord("shared-cache-ds", "Mine", 100.0, owner);
+
+        DashboardQueryRequest request = queryRequest("shared-cache-ds");
+
+        List<MetricResult> ownerResults = queryService.executeQuery(request, EMAIL);
+        List<MetricResult> otherResults = queryService.executeQuery(request, OTHER_EMAIL);
+
+        assertEquals(1, ownerResults.size());
+        assertEquals("Mine", ownerResults.get(0).getGroupKey());
+        assertEquals(100.0, ownerResults.get(0).getValue());
+
+        assertEquals(1, otherResults.size());
+        assertEquals("Other", otherResults.get(0).getGroupKey());
+        assertEquals(900.0, otherResults.get(0).getValue());
+    }
+
+    @Test
     @DisplayName("CacheEvict clears query cache when new dataset record is created")
     void testCacheEvictionOnNewRecord() {
-        DashboardQueryRequest request = new DashboardQueryRequest();
-        request.setDatasetId("cache-test-ds");
-        request.setGroupByField("dimension");
-        request.setMetricField("metricValue");
-        request.setAggregationType(AggregationType.SUM);
+        DashboardQueryRequest request = queryRequest("cache-test-ds");
 
-        // Execute query to populate cache (sum = 1200)
-        List<MetricResult> initial = queryService.executeQuery(request);
+        List<MetricResult> initial = queryService.executeQuery(request, EMAIL);
         assertEquals(1200.0, initial.get(0).getValue());
 
-        // Insert new record via DatasetService (triggers @CacheEvict)
-        datasetService.createRecord(new DatasetRecordRequest("cache-test-ds", "Tech", "revenue", 300.0));
+        datasetService.createRecord(
+                new DatasetRecordRequest("cache-test-ds", "Tech", "revenue", 300.0),
+                EMAIL);
 
-        // Re-execute query: should reflect new sum (1200 + 300 = 1500)
-        List<MetricResult> refreshed = queryService.executeQuery(request);
+        List<MetricResult> refreshed = queryService.executeQuery(request, EMAIL);
         assertEquals(1500.0, refreshed.get(0).getValue());
     }
 

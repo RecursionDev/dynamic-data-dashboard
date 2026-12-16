@@ -8,11 +8,14 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Long>, JpaSpecificationExecutor<DatasetRecord> {
+public interface DatasetRecordRepository extends JpaRepository<DatasetRecord, Long>,
+        JpaSpecificationExecutor<DatasetRecord> {
 
-    List<DatasetRecord> findByDatasetId(String datasetId);
+    List<DatasetRecord> findByDatasetIdAndOwner_Email(String datasetId, String email);
 
-    long countByDatasetId(String datasetId);
+    long countByDatasetIdAndOwner_Email(String datasetId, String email);
 
-    void deleteByDatasetId(String datasetId);
+    void deleteByDatasetIdAndOwner_Email(String datasetId, String email);
+
+    boolean existsByDatasetIdAndOwner_Email(String datasetId, String email);
 }

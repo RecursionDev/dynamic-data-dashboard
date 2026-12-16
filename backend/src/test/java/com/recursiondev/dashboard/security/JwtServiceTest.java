@@ -4,6 +4,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.util.Base64;
 
 import java.util.Date;
 
@@ -59,4 +62,38 @@ class JwtServiceTest {
         assertFalse(jwtService.isTokenValid(null));
         assertFalse(jwtService.isTokenValid("   "));
     }
+
+    @Test
+    @DisplayName("Should reject an expired JWT")
+    void testExpiredToken() {
+        long now = System.currentTimeMillis();
+
+        String expiredToken = Jwts.builder()
+                .subject("user@example.com")
+                .issuedAt(new Date(now - 10000))
+                .expiration(new Date(now - 1000))
+                .signWith(Keys.hmacShaKeyFor(
+                        Base64.getDecoder().decode(testSecret)))
+                .compact();
+
+        assertFalse(jwtService.isTokenValid(expiredToken));
+    }
+
+
+    @Test
+    @DisplayName("Should reject a JWT signed with a different secret")
+    void testRejectsTokenSignedWithWrongSecret() {
+        String wrongSecret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+        String token = Jwts.builder()
+                .subject("user@example.com")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(Keys.hmacShaKeyFor(
+                        Base64.getDecoder().decode(wrongSecret)))
+                .compact();
+
+        assertFalse(jwtService.isTokenValid(token));
+    }
+
 }

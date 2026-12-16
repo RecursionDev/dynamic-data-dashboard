@@ -2,13 +2,14 @@ package com.recursiondev.dashboard.service;
 
 import com.recursiondev.dashboard.dto.request.WidgetRequest;
 import com.recursiondev.dashboard.dto.response.WidgetResponse;
+import com.recursiondev.dashboard.entity.Dashboard;
 import com.recursiondev.dashboard.entity.WidgetConfig;
 import com.recursiondev.dashboard.enums.AggregationType;
 import com.recursiondev.dashboard.enums.WidgetType;
 import com.recursiondev.dashboard.exception.ResourceNotFoundException;
+import com.recursiondev.dashboard.repository.DashboardRepository;
 import com.recursiondev.dashboard.repository.WidgetConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -25,8 +26,16 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class WidgetConfigServiceTest {
 
+    private static final String OWNER = "owner@example.com";
+
     @Mock
     private WidgetConfigRepository widgetRepository;
+
+    @Mock
+    private DashboardRepository dashboardRepository;
+
+    @Mock
+    private DatasetService datasetService;
 
     @InjectMocks
     private WidgetConfigService widgetService;
@@ -58,12 +67,23 @@ class WidgetConfigServiceTest {
         );
     }
 
+    private void allowDashboardAccess(Long dashboardId) {
+        when(dashboardRepository.findByIdAndWorkspace_Owner_Email(
+                dashboardId, OWNER
+        )).thenReturn(Optional.of(mock(Dashboard.class)));
+    }
+
+    private void allowDatasetAccess(String datasetId) {
+        when(datasetService.ownsDataset(datasetId, OWNER)).thenReturn(true);
+    }
+
     @Test
-    @DisplayName("createWidget persists and maps response")
-    void testCreateWidget() {
+    void createWidgetPersistsAndMapsResponse() {
+        allowDashboardAccess(10L);
+        allowDatasetAccess("sales-data");
         when(widgetRepository.save(any(WidgetConfig.class))).thenReturn(sampleWidget);
 
-        WidgetResponse response = widgetService.createWidget(sampleRequest);
+        WidgetResponse response = widgetService.createWidget(sampleRequest, OWNER);
 
         assertNotNull(response);
         assertEquals(1L, response.getId());
@@ -73,42 +93,40 @@ class WidgetConfigServiceTest {
     }
 
     @Test
-    @DisplayName("getWidgetsByDashboardId returns widgets list")
-    void testGetWidgetsByDashboardId() {
-        when(widgetRepository.findByDashboardId(10L)).thenReturn(List.of(sampleWidget));
+    void createWidgetRejectsDashboardOwnedByAnotherUser() {
+        when(dashboardRepository.findByIdAndWorkspace_Owner_Email(
+                10L, OWNER
+        )).thenReturn(Optional.empty());
 
-        List<WidgetResponse> responses = widgetService.getWidgetsByDashboardId(10L);
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.createWidget(sampleRequest, OWNER)
+        );
 
-        assertEquals(1, responses.size());
-        assertEquals("Revenue by Category", responses.get(0).getTitle());
+        verify(widgetRepository, never()).save(any());
+    }
+
+
+    @Test
+    void createWidgetRejectsDatasetOwnedByAnotherUser() {
+        allowDashboardAccess(10L);
+        when(datasetService.ownsDataset("sales-data", OWNER)).thenReturn(false);
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.createWidget(sampleRequest, OWNER)
+        );
+
+        verify(widgetRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("getWidgetById returns widget when found")
-    void testGetWidgetByIdFound() {
+    void updateWidgetRejectsDatasetOwnedByAnotherUser() {
         when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        allowDashboardAccess(10L);
+        when(datasetService.ownsDataset("sales-data", OWNER)).thenReturn(false);
 
-        WidgetResponse response = widgetService.getWidgetById(1L);
-
-        assertNotNull(response);
-        assertEquals(1L, response.getId());
-    }
-
-    @Test
-    @DisplayName("getWidgetById throws ResourceNotFoundException when not found")
-    void testGetWidgetByIdNotFound() {
-        when(widgetRepository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThrows(ResourceNotFoundException.class, () -> widgetService.getWidgetById(99L));
-    }
-
-    @Test
-    @DisplayName("updateWidget updates and returns saved widget")
-    void testUpdateWidget() {
-        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
-        when(widgetRepository.save(any(WidgetConfig.class))).thenReturn(sampleWidget);
-
-        WidgetRequest updateReq = new WidgetRequest(
+        WidgetRequest updateRequest = new WidgetRequest(
                 "Updated Title",
                 WidgetType.PIE_CHART,
                 10L,
@@ -118,27 +136,160 @@ class WidgetConfigServiceTest {
                 AggregationType.AVG
         );
 
-        WidgetResponse response = widgetService.updateWidget(1L, updateReq);
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.updateWidget(1L, updateRequest, OWNER)
+        );
+
+        verify(widgetRepository, never()).save(any());
+    }
+
+    @Test
+    void getWidgetsByDashboardIdReturnsWidgetsList() {
+        allowDashboardAccess(10L);
+        when(widgetRepository.findByDashboardId(10L))
+                .thenReturn(List.of(sampleWidget));
+
+        List<WidgetResponse> responses =
+                widgetService.getWidgetsByDashboardId(10L, OWNER);
+
+        assertEquals(1, responses.size());
+        assertEquals("Revenue by Category", responses.get(0).getTitle());
+    }
+
+    @Test
+    void getWidgetsByDashboardIdRejectsUnauthorizedUser() {
+        when(dashboardRepository.findByIdAndWorkspace_Owner_Email(
+                10L, OWNER
+        )).thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.getWidgetsByDashboardId(10L, OWNER)
+        );
+
+        verify(widgetRepository, never()).findByDashboardId(any());
+    }
+
+    @Test
+    void getWidgetByIdReturnsWidgetWhenFound() {
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        allowDashboardAccess(10L);
+
+        WidgetResponse response = widgetService.getWidgetById(1L, OWNER);
+
+        assertNotNull(response);
+        assertEquals(1L, response.getId());
+    }
+
+    @Test
+    void getWidgetByIdRejectsUnauthorizedUser() {
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        when(dashboardRepository.findByIdAndWorkspace_Owner_Email(
+                10L, OWNER
+        )).thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.getWidgetById(1L, OWNER)
+        );
+    }
+
+    @Test
+    void getWidgetByIdThrowsWhenWidgetDoesNotExist() {
+        when(widgetRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.getWidgetById(99L, OWNER)
+        );
+    }
+
+    @Test
+    void updateWidgetUpdatesAndReturnsSavedWidget() {
+        allowDashboardAccess(10L);
+        allowDatasetAccess("sales-data");
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        when(widgetRepository.save(any(WidgetConfig.class))).thenReturn(sampleWidget);
+
+        WidgetRequest updateRequest = new WidgetRequest(
+                "Updated Title",
+                WidgetType.PIE_CHART,
+                10L,
+                "sales-data",
+                "dimension",
+                "metricValue",
+                AggregationType.AVG
+        );
+
+        WidgetResponse response =
+                widgetService.updateWidget(1L, updateRequest, OWNER);
 
         assertNotNull(response);
         verify(widgetRepository).save(sampleWidget);
+        verify(dashboardRepository, times(2))
+                .findByIdAndWorkspace_Owner_Email(10L, OWNER);
     }
 
     @Test
-    @DisplayName("deleteWidget removes existing widget")
-    void testDeleteWidget() {
-        when(widgetRepository.existsById(1L)).thenReturn(true);
+    void updateWidgetRejectsUnauthorizedDestinationDashboard() {
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        allowDashboardAccess(10L);
 
-        widgetService.deleteWidget(1L);
+        WidgetRequest updateRequest = new WidgetRequest(
+                "Moved Widget",
+                WidgetType.PIE_CHART,
+                20L,
+                "sales-data",
+                "dimension",
+                "metricValue",
+                AggregationType.AVG
+        );
 
-        verify(widgetRepository).deleteById(1L);
+        when(dashboardRepository.findByIdAndWorkspace_Owner_Email(
+                20L, OWNER
+        )).thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.updateWidget(1L, updateRequest, OWNER)
+        );
+
+        verify(widgetRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("deleteWidget throws ResourceNotFoundException when ID does not exist")
-    void testDeleteWidgetNotFound() {
-        when(widgetRepository.existsById(99L)).thenReturn(false);
+    void deleteWidgetDeletesExistingAuthorizedWidget() {
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        allowDashboardAccess(10L);
 
-        assertThrows(ResourceNotFoundException.class, () -> widgetService.deleteWidget(99L));
+        widgetService.deleteWidget(1L, OWNER);
+
+        verify(widgetRepository).delete(sampleWidget);
+    }
+
+    @Test
+    void deleteWidgetRejectsUnauthorizedUser() {
+        when(widgetRepository.findById(1L)).thenReturn(Optional.of(sampleWidget));
+        when(dashboardRepository.findByIdAndWorkspace_Owner_Email(
+                10L, OWNER
+        )).thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.deleteWidget(1L, OWNER)
+        );
+
+        verify(widgetRepository, never()).delete(any(WidgetConfig.class));
+    }
+
+    @Test
+    void deleteWidgetThrowsWhenWidgetDoesNotExist() {
+        when(widgetRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> widgetService.deleteWidget(99L, OWNER)
+        );
     }
 }

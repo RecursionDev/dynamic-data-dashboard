@@ -16,7 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
-@CrossOrigin(origins = "*")
+
 @Tag(name = "Users", description = "User profile, password management, and account endpoints")
 @SecurityRequirement(name = "bearerAuth")
 public class UserController {

@@ -7,6 +7,7 @@ import com.recursiondev.dashboard.service.WidgetConfigService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,43 +24,51 @@ public class WidgetController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<WidgetResponse>> createWidget(
-            @Valid @RequestBody WidgetRequest request
-    ) {
-        WidgetResponse response = widgetService.createWidget(request);
+            @Valid @RequestBody WidgetRequest request,
+            Authentication authentication) {
+        WidgetResponse response = widgetService.createWidget(
+                request, authentication.getName());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Widget created successfully", response));
     }
 
     @GetMapping("/dashboard/{dashboardId}")
     public ResponseEntity<ApiResponse<List<WidgetResponse>>> getWidgetsByDashboard(
-            @PathVariable Long dashboardId
-    ) {
-        List<WidgetResponse> responses = widgetService.getWidgetsByDashboardId(dashboardId);
-        return ResponseEntity.ok(ApiResponse.success("Widgets retrieved successfully", responses));
+            @PathVariable Long dashboardId,
+            Authentication authentication) {
+        List<WidgetResponse> responses = widgetService.getWidgetsByDashboardId(
+                dashboardId, authentication.getName());
+        return ResponseEntity.ok(
+                ApiResponse.success("Widgets retrieved successfully", responses));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<WidgetResponse>> getWidgetById(
-            @PathVariable Long id
-    ) {
-        WidgetResponse response = widgetService.getWidgetById(id);
-        return ResponseEntity.ok(ApiResponse.success("Widget retrieved successfully", response));
+            @PathVariable Long id,
+            Authentication authentication) {
+        WidgetResponse response = widgetService.getWidgetById(
+                id, authentication.getName());
+        return ResponseEntity.ok(
+                ApiResponse.success("Widget retrieved successfully", response));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<WidgetResponse>> updateWidget(
             @PathVariable Long id,
-            @Valid @RequestBody WidgetRequest request
-    ) {
-        WidgetResponse response = widgetService.updateWidget(id, request);
-        return ResponseEntity.ok(ApiResponse.success("Widget updated successfully", response));
+            @Valid @RequestBody WidgetRequest request,
+            Authentication authentication) {
+        WidgetResponse response = widgetService.updateWidget(
+                id, request, authentication.getName());
+        return ResponseEntity.ok(
+                ApiResponse.success("Widget updated successfully", response));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteWidget(
-            @PathVariable Long id
-    ) {
-        widgetService.deleteWidget(id);
-        return ResponseEntity.ok(ApiResponse.success("Widget deleted successfully", null));
+            @PathVariable Long id,
+            Authentication authentication) {
+        widgetService.deleteWidget(id, authentication.getName());
+        return ResponseEntity.ok(
+                ApiResponse.success("Widget deleted successfully", null));
     }
 }
