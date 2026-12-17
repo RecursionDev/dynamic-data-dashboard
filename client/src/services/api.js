@@ -53,7 +53,7 @@ export const authService = {
   },
 
   signup: async (name, email, password) => {
-    const response = await api.post("/auth/signup", { name, email, password });
+    const response = await api.post("/auth/signup", { username:name, email, password });
     if (response.data?.token) {
       localStorage.setItem("token", response.data.token);
       localStorage.setItem("accessToken", response.data.token);
@@ -81,5 +81,95 @@ export const authService = {
     }
   },
 };
+// Dataset API functions
+export const datasetService = {
 
+  // Upload CSV to Spring Boot
+  uploadCSV: async (datasetId, workspaceId, file) => {
+
+    const formData = new FormData();
+
+    formData.append("file", file);
+
+    const response = await api.post(
+        `/datasets/${encodeURIComponent(datasetId)}/import-csv`,
+        formData,
+        {
+          params: { workspaceId },
+          headers: {
+            "Content-Type": undefined
+          }
+        }
+    );
+
+    return response.data;
+  },
+
+  // Get saved datasets
+  getDatasets: async (workspaceId) => {
+
+    const response = await api.get("/datasets", {
+      params: { workspaceId }
+    });
+
+    return response.data;
+  },
+
+  // Get records from a dataset
+  getRecords: async (datasetId, workspaceId) => {
+
+    const response = await api.get(
+        `/datasets/${encodeURIComponent(datasetId)}/records`,
+        {
+          params: { workspaceId }
+        }
+    );
+
+    return response.data;
+  }
+
+};
+// Workspace API functions
+export const workspaceService = {
+
+  // Create workspace
+  createWorkspace: async (name, description = "") => {
+    const response = await api.post("/workspaces", {
+      name,
+      description
+    });
+
+    return response.data;
+  },
+
+  // Get all workspaces
+  getWorkspaces: async () => {
+    const response = await api.get("/workspaces");
+
+    return response.data;
+  },
+
+  // Get workspace by ID
+  getWorkspaceById: async (id) => {
+    const response = await api.get(`/workspaces/${id}`);
+
+    return response.data;
+  },
+
+  // Update workspace
+  updateWorkspace: async (id, name, description = "") => {
+    const response = await api.put(`/workspaces/${id}`, {
+      name,
+      description
+    });
+
+    return response.data;
+  },
+
+  // Delete workspace
+  deleteWorkspace: async (id) => {
+    await api.delete(`/workspaces/${id}`);
+  }
+
+};
 export default api;
