@@ -1,87 +1,174 @@
 import axios from "axios";
 
-const BASE_URL = import.meta.env.VITE_API_URL || "/api";
+const BASE_URL = "http://localhost:8080/api";
 
+// Axios configuration
 const api = axios.create({
   baseURL: BASE_URL,
+
   headers: {
     "Content-Type": "application/json",
   },
+
   timeout: 15000,
+
+  withCredentials: true,
+  withXSRFToken: true,
+
+  xsrfCookieName: "XSRF-TOKEN",
+  xsrfHeaderName: "X-XSRF-TOKEN",
 });
 
-// Request interceptor to attach JWT token
+// Clear stored authentication information
+const clearAuth = () => {
+  localStorage.removeItem("token");
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("user");
+};
+
+// Request interceptor
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("token") || localStorage.getItem("accessToken");
+    const token =
+      localStorage.getItem("token") ||
+      localStorage.getItem("accessToken");
+
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+
     return config;
   },
   (error) => Promise.reject(error)
 );
 
-// Response interceptor for unified error handling
+// Response interceptor
 api.interceptors.response.use(
   (response) => response,
+
   (error) => {
-    if (error.response && error.response.status === 401) {
-      // Clear token on authentication failure
-      localStorage.removeItem("token");
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("user");
+    if (error.response?.status === 401) {
+      clearAuth();
     }
+
     return Promise.reject(error);
   }
 );
 
-// Dedicated Authentication API helper functions
+// ========================================
+// AUTHENTICATION API
+// ========================================
+
 export const authService = {
+
+  // Login
   login: async (email, password) => {
-    const response = await api.post("/auth/login", { email, password });
-    if (response.data?.token) {
-      localStorage.setItem("token", response.data.token);
-      localStorage.setItem("accessToken", response.data.token);
-      if (response.data.user) {
-        localStorage.setItem("user", JSON.stringify(response.data.user));
-      } else {
-        localStorage.setItem("user", JSON.stringify({ email }));
-      }
+
+    clearAuth();
+
+    // Initialize CSRF token
+    await api.get("/auth/csrf");
+
+    const response = await api.post("/auth/login", {
+      email,
+      password,
+    });
+
+    const token =
+      response.data?.token ||
+      response.data?.accessToken;
+
+    if (typeof token === "string" && token) {
+      localStorage.setItem("token", token);
+      localStorage.setItem("accessToken", token);
     }
+
+    localStorage.setItem(
+      "user",
+      JSON.stringify(response.data?.user || { email })
+    );
+
+    // Obtain CSRF token after login
+    await api.get("/auth/csrf");
+
     return response.data;
   },
 
+  // Signup
   signup: async (name, email, password) => {
-    const response = await api.post("/auth/signup", { username:name, email, password });
-    if (response.data?.token) {
-      localStorage.setItem("token", response.data.token);
-      localStorage.setItem("accessToken", response.data.token);
-      localStorage.setItem("user", JSON.stringify({ name, email }));
+
+    clearAuth();
+
+    await api.get("/auth/csrf");
+
+    const response = await api.post("/auth/signup", {
+      username: name,
+      email,
+      password,
+    });
+
+    const token =
+      response.data?.token ||
+      response.data?.accessToken;
+
+    if (typeof token === "string" && token) {
+      localStorage.setItem("token", token);
+      localStorage.setItem("accessToken", token);
+
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ name, email })
+      );
     }
+
+    await api.get("/auth/csrf");
+
     return response.data;
   },
 
-  logout: () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
+  // Validate authentication with backend
+  validate: async () => {
+    const response = await api.get("/auth/validate");
+
+    return response.data;
   },
 
+  // Logout
+  logout: async () => {
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      clearAuth();
+    }
+  },
+
+  // Local authentication indicator
+  // Use validate() for actual server verification
   isAuthenticated: () => {
-    return !!(localStorage.getItem("token") || localStorage.getItem("accessToken"));
+    return !!(
+      localStorage.getItem("token") ||
+      localStorage.getItem("accessToken") ||
+      localStorage.getItem("user")
+    );
   },
 
+  // Get current user
   getCurrentUser: () => {
     try {
       const user = localStorage.getItem("user");
+
       return user ? JSON.parse(user) : null;
+
     } catch {
       return null;
     }
   },
 };
-// Dataset API functions
+
+// ========================================
+// DATASET API
+// ========================================
+
 export const datasetService = {
 
   // Upload CSV to Spring Boot
@@ -92,14 +179,17 @@ export const datasetService = {
     formData.append("file", file);
 
     const response = await api.post(
-        `/datasets/${encodeURIComponent(datasetId)}/import-csv`,
-        formData,
-        {
-          params: { workspaceId },
-          headers: {
-            "Content-Type": undefined
-          }
-        }
+      `/datasets/${encodeURIComponent(datasetId)}/import-csv`,
+      formData,
+      {
+        params: {
+          workspaceId,
+        },
+
+        headers: {
+          "Content-Type": undefined,
+        },
+      }
     );
 
     return response.data;
@@ -109,7 +199,9 @@ export const datasetService = {
   getDatasets: async (workspaceId) => {
 
     const response = await api.get("/datasets", {
-      params: { workspaceId }
+      params: {
+        workspaceId,
+      },
     });
 
     return response.data;
@@ -119,24 +211,30 @@ export const datasetService = {
   getRecords: async (datasetId, workspaceId) => {
 
     const response = await api.get(
-        `/datasets/${encodeURIComponent(datasetId)}/records`,
-        {
-          params: { workspaceId }
-        }
+      `/datasets/${encodeURIComponent(datasetId)}/records`,
+      {
+        params: {
+          workspaceId,
+        },
+      }
     );
 
     return response.data;
-  }
-
+  },
 };
-// Workspace API functions
+
+// ========================================
+// WORKSPACE API
+// ========================================
+
 export const workspaceService = {
 
   // Create workspace
   createWorkspace: async (name, description = "") => {
+
     const response = await api.post("/workspaces", {
       name,
-      description
+      description,
     });
 
     return response.data;
@@ -144,6 +242,7 @@ export const workspaceService = {
 
   // Get all workspaces
   getWorkspaces: async () => {
+
     const response = await api.get("/workspaces");
 
     return response.data;
@@ -151,6 +250,7 @@ export const workspaceService = {
 
   // Get workspace by ID
   getWorkspaceById: async (id) => {
+
     const response = await api.get(`/workspaces/${id}`);
 
     return response.data;
@@ -158,9 +258,10 @@ export const workspaceService = {
 
   // Update workspace
   updateWorkspace: async (id, name, description = "") => {
+
     const response = await api.put(`/workspaces/${id}`, {
       name,
-      description
+      description,
     });
 
     return response.data;
@@ -168,8 +269,58 @@ export const workspaceService = {
 
   // Delete workspace
   deleteWorkspace: async (id) => {
+
     await api.delete(`/workspaces/${id}`);
+  },
+};
+
+export const uploadedDatasetService = {
+
+  uploadCSV: async (workspaceId, file) => {
+
+    const formData = new FormData();
+
+    formData.append("file", file);
+
+    const response = await api.post(
+      `/workspaces/${workspaceId}/uploads`,
+      formData,
+      {
+        headers: {
+          "Content-Type": undefined
+        },
+        timeout: 60000
+      }
+    );
+
+    return response.data;
+  },
+
+  getDatasets: async (workspaceId) => {
+
+    const response = await api.get(
+      `/workspaces/${workspaceId}/uploads`
+    );
+
+    return response.data;
+  },
+
+  getDatasetById: async (workspaceId, datasetId) => {
+
+    const response = await api.get(
+      `/workspaces/${workspaceId}/uploads/${encodeURIComponent(datasetId)}`
+    );
+
+    return response.data;
+  },
+
+  deleteDataset: async (workspaceId, datasetId) => {
+
+    await api.delete(
+      `/workspaces/${workspaceId}/uploads/${encodeURIComponent(datasetId)}`
+    );
   }
 
 };
+
 export default api;
