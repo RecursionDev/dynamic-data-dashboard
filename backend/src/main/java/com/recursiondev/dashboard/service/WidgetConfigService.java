@@ -12,6 +12,8 @@ import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.DashboardRepository;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
 import com.recursiondev.dashboard.repository.WidgetConfigRepository;
+import com.recursiondev.dashboard.repository.UploadedDatasetRepository;
+
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,125 +34,249 @@ public class WidgetConfigService {
     private final DashboardRepository dashboardRepository;
     private final DatasetRecordRepository datasetRepository;
     private final DashboardQueryService queryService;
+    private final UploadedDatasetRepository uploadedDatasetRepository;
 
     public WidgetConfigService(
             WidgetConfigRepository widgetRepository,
             DashboardRepository dashboardRepository,
             DatasetRecordRepository datasetRepository,
-            DashboardQueryService queryService
+            DashboardQueryService queryService,
+            UploadedDatasetRepository uploadedDatasetRepository
     ) {
         this.widgetRepository = widgetRepository;
         this.dashboardRepository = dashboardRepository;
         this.datasetRepository = datasetRepository;
         this.queryService = queryService;
+        this.uploadedDatasetRepository = uploadedDatasetRepository;
     }
 
+    // Get authenticated user
+
     private String getCurrentUserEmail() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+        Authentication authentication =
+                SecurityContextHolder.getContext()
+                        .getAuthentication();
+
         if (authentication == null
                 || !authentication.isAuthenticated()
                 || "anonymousUser".equals(authentication.getName())) {
-            throw new AccessDeniedException("Authentication required");
+
+            throw new AccessDeniedException(
+                    "Authentication required"
+            );
         }
+
         return authentication.getName();
     }
 
+    // Verify dashboard ownership
+
     private Dashboard verifyDashboardAccess(Long dashboardId) {
+
         return dashboardRepository
-                .findByIdAndWorkspace_Owner_Email(dashboardId, getCurrentUserEmail())
-                .orElseThrow(() -> new ResourceNotFoundException("Dashboard not found or access denied"));
+                .findByIdAndWorkspace_Owner_Email(
+                        dashboardId,
+                        getCurrentUserEmail()
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Dashboard not found or access denied"
+                        )
+                );
     }
 
-    private void verifyDatasetAccess(String datasetId, Long workspaceId) {
+    // Support both legacy datasets and uploaded CSV datasets
+
+    private void verifyDatasetAccess(
+            String datasetId,
+            Long workspaceId
+    ) {
+
         if (datasetId == null || datasetId.isBlank()) {
-            throw new IllegalArgumentException("Dataset ID is required");
+
+            throw new IllegalArgumentException(
+                    "Dataset ID is required"
+            );
         }
-        boolean exists = datasetRepository.existsByDatasetIdAndWorkspaceId(datasetId, workspaceId);
+
+        boolean exists =
+                datasetRepository.existsByDatasetIdAndWorkspaceId(
+                        datasetId,
+                        workspaceId
+                )
+                        || uploadedDatasetRepository
+                        .findByIdAndWorkspace_Id(
+                                datasetId,
+                                workspaceId
+                        ).isPresent();
+
         if (!exists) {
-            throw new ResourceNotFoundException("Dataset not found in this workspace");
+
+            throw new ResourceNotFoundException(
+                    "Dataset not found in this workspace"
+            );
         }
     }
+
+    // Verify widget ownership
 
     private WidgetConfig getAuthorizedWidget(Long id) {
+
         WidgetConfig widget = widgetRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Widget not found"));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Widget not found"
+                        )
+                );
+
         verifyDashboardAccess(widget.getDashboardId());
+
         return widget;
     }
 
+    // Create widget
+
     public WidgetResponse createWidget(WidgetRequest request) {
-        Dashboard dashboard = verifyDashboardAccess(request.getDashboardId());
-        verifyDatasetAccess(request.getDatasetId(), dashboard.getWorkspace().getId());
+
+        Dashboard dashboard =
+                verifyDashboardAccess(request.getDashboardId());
+
+        verifyDatasetAccess(
+                request.getDatasetId(),
+                dashboard.getWorkspace().getId()
+        );
 
         WidgetConfig entity = toEntity(request);
+
         WidgetConfig saved = widgetRepository.save(entity);
+
         return toResponse(saved);
     }
 
+    // Get all widgets belonging to a dashboard
+
     @Transactional(readOnly = true)
-    public List<WidgetResponse> getWidgetsByDashboardId(Long dashboardId) {
+    public List<WidgetResponse> getWidgetsByDashboardId(
+            Long dashboardId
+    ) {
+
         verifyDashboardAccess(dashboardId);
-        return widgetRepository.findByDashboardId(dashboardId).stream()
+
+        return widgetRepository
+                .findByDashboardId(dashboardId)
+                .stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
+    // Get a single widget
+
     @Transactional(readOnly = true)
     public WidgetResponse getWidgetById(Long id) {
-        WidgetConfig entity = getAuthorizedWidget(id);
-        return toResponse(entity);
+
+        return toResponse(getAuthorizedWidget(id));
     }
 
-    /**
-     * Executes the aggregation query configured on a saved widget within its dashboard's workspace.
-     */
+    // Get widget calculation data
+
     @Transactional(readOnly = true)
     public List<MetricResult> getWidgetData(Long id) {
-        WidgetConfig widget = widgetRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Widget not found"));
-        Dashboard dashboard = verifyDashboardAccess(widget.getDashboardId());
 
-        if (widget.getDatasetId() == null || widget.getDatasetId().isBlank()) {
-            throw new BadRequestException("Widget " + id + " does not have a datasetId configured");
+        WidgetConfig widget = getAuthorizedWidget(id);
+
+        Dashboard dashboard =
+                verifyDashboardAccess(widget.getDashboardId());
+
+        if (widget.getDatasetId() == null
+                || widget.getDatasetId().isBlank()) {
+
+            throw new BadRequestException(
+                    "Widget does not have a datasetId configured"
+            );
         }
-        return executeWidgetQuery(widget, dashboard.getWorkspace().getId());
+
+        return executeWidgetQuery(
+                widget,
+                dashboard.getWorkspace().getId()
+        );
     }
 
-    /**
-     * Batch-loads aggregated query data for every configured widget on an authorized dashboard.
-     */
+    // Get all widget calculation data
+
     @Transactional(readOnly = true)
-    public Map<Long, List<MetricResult>> getDashboardWidgetsData(Long dashboardId) {
-        Dashboard dashboard = verifyDashboardAccess(dashboardId);
+    public Map<Long, List<MetricResult>> getDashboardWidgetsData(
+            Long dashboardId
+    ) {
+
+        Dashboard dashboard =
+                verifyDashboardAccess(dashboardId);
+
         Long workspaceId = dashboard.getWorkspace().getId();
 
-        List<WidgetConfig> widgets = widgetRepository.findByDashboardId(dashboardId);
-        Map<Long, List<MetricResult>> resultsByWidgetId = new LinkedHashMap<>();
+        List<WidgetConfig> widgets =
+                widgetRepository.findByDashboardId(dashboardId);
+
+        Map<Long, List<MetricResult>> results =
+                new LinkedHashMap<>();
+
         for (WidgetConfig widget : widgets) {
-            if (widget.getDatasetId() == null || widget.getDatasetId().isBlank()) {
-                resultsByWidgetId.put(widget.getId(), Collections.emptyList());
+
+            if (widget.getDatasetId() == null
+                    || widget.getDatasetId().isBlank()) {
+
+                results.put(
+                        widget.getId(),
+                        Collections.emptyList()
+                );
+
             } else {
-                resultsByWidgetId.put(widget.getId(), executeWidgetQuery(widget, workspaceId));
+
+                results.put(
+                        widget.getId(),
+                        executeWidgetQuery(widget, workspaceId)
+                );
             }
         }
-        return resultsByWidgetId;
+
+        return results;
     }
+
+    // Count widgets
 
     @Transactional(readOnly = true)
     public long countWidgetsByDashboard(Long dashboardId) {
+
         verifyDashboardAccess(dashboardId);
+
         return widgetRepository.countByDashboardId(dashboardId);
     }
 
+    // Delete all widgets belonging to a dashboard
+
     public void deleteWidgetsByDashboard(Long dashboardId) {
+
         verifyDashboardAccess(dashboardId);
+
         widgetRepository.deleteByDashboardId(dashboardId);
     }
 
-    public WidgetResponse updateWidget(Long id, WidgetRequest request) {
+    // Update widget
+
+    public WidgetResponse updateWidget(
+            Long id,
+            WidgetRequest request
+    ) {
+
         WidgetConfig entity = getAuthorizedWidget(id);
-        Dashboard dashboard = verifyDashboardAccess(request.getDashboardId());
-        verifyDatasetAccess(request.getDatasetId(), dashboard.getWorkspace().getId());
+
+        Dashboard dashboard =
+                verifyDashboardAccess(request.getDashboardId());
+
+        verifyDatasetAccess(
+                request.getDatasetId(),
+                dashboard.getWorkspace().getId()
+        );
 
         entity.setTitle(request.getTitle());
         entity.setWidgetType(request.getWidgetType());
@@ -160,33 +286,57 @@ public class WidgetConfigService {
         entity.setMetricField(request.getMetricField());
         entity.setAggregationType(request.getAggregationType());
 
-        WidgetConfig updated = widgetRepository.save(entity);
+        WidgetConfig updated =
+                widgetRepository.save(entity);
+
         return toResponse(updated);
     }
 
+    // Delete widget
+
     public void deleteWidget(Long id) {
+
         WidgetConfig entity = getAuthorizedWidget(id);
+
         widgetRepository.delete(entity);
     }
 
-    private List<MetricResult> executeWidgetQuery(WidgetConfig widget, Long workspaceId) {
-        DashboardQueryRequest queryRequest = new DashboardQueryRequest();
+    // Execute existing dynamic query
+
+    private List<MetricResult> executeWidgetQuery(
+            WidgetConfig widget,
+            Long workspaceId
+    ) {
+
+        DashboardQueryRequest queryRequest =
+                new DashboardQueryRequest();
+
         queryRequest.setWorkspaceId(workspaceId);
         queryRequest.setDatasetId(widget.getDatasetId());
         queryRequest.setGroupByField(widget.getGroupByField());
+
         queryRequest.setMetricField(
-                widget.getMetricField() != null && !widget.getMetricField().isBlank()
+                widget.getMetricField() != null
+                        && !widget.getMetricField().isBlank()
                         ? widget.getMetricField()
                         : "metricValue"
         );
+
         queryRequest.setAggregationType(
-                widget.getAggregationType() != null ? widget.getAggregationType() : AggregationType.SUM
+                widget.getAggregationType() != null
+                        ? widget.getAggregationType()
+                        : AggregationType.SUM
         );
+
         return queryService.executeQuery(queryRequest);
     }
 
+    // Convert request into entity
+
     private WidgetConfig toEntity(WidgetRequest request) {
+
         WidgetConfig entity = new WidgetConfig();
+
         entity.setTitle(request.getTitle());
         entity.setWidgetType(request.getWidgetType());
         entity.setDashboardId(request.getDashboardId());
@@ -194,10 +344,14 @@ public class WidgetConfigService {
         entity.setGroupByField(request.getGroupByField());
         entity.setMetricField(request.getMetricField());
         entity.setAggregationType(request.getAggregationType());
+
         return entity;
     }
 
+    // Convert entity into response
+
     private WidgetResponse toResponse(WidgetConfig entity) {
+
         return new WidgetResponse(
                 entity.getId(),
                 entity.getTitle(),

@@ -1,8 +1,11 @@
 import axios from "axios";
 
-const BASE_URL = "http://localhost:8080/api";
+const BASE_URL = "/api";
 
-// Axios configuration
+// ========================================
+// AXIOS CONFIGURATION
+// ========================================
+
 const api = axios.create({
   baseURL: BASE_URL,
 
@@ -19,14 +22,37 @@ const api = axios.create({
   xsrfHeaderName: "X-XSRF-TOKEN",
 });
 
-// Clear stored authentication information
+// ========================================
+// AUTHENTICATION HELPERS
+// ========================================
+
 const clearAuth = () => {
   localStorage.removeItem("token");
   localStorage.removeItem("accessToken");
   localStorage.removeItem("user");
 };
 
-// Request interceptor
+const saveAuth = (data, fallbackUser) => {
+  const token = data?.token || data?.accessToken;
+
+  if (typeof token !== "string" || !token.trim()) {
+    clearAuth();
+    throw new Error("Authentication token not received from backend.");
+  }
+
+  localStorage.setItem("token", token);
+  localStorage.setItem("accessToken", token);
+
+  localStorage.setItem(
+    "user",
+    JSON.stringify(data?.user || fallbackUser)
+  );
+};
+
+// ========================================
+// REQUEST INTERCEPTOR
+// ========================================
+
 api.interceptors.request.use(
   (config) => {
     const token =
@@ -39,10 +65,14 @@ api.interceptors.request.use(
 
     return config;
   },
+
   (error) => Promise.reject(error)
 );
 
-// Response interceptor
+// ========================================
+// RESPONSE INTERCEPTOR
+// ========================================
+
 api.interceptors.response.use(
   (response) => response,
 
@@ -66,30 +96,14 @@ export const authService = {
 
     clearAuth();
 
-    // Initialize CSRF token
-    await api.get("/auth/csrf");
-
     const response = await api.post("/auth/login", {
-      email,
+      email: email.trim(),
       password,
     });
 
-    const token =
-      response.data?.token ||
-      response.data?.accessToken;
-
-    if (typeof token === "string" && token) {
-      localStorage.setItem("token", token);
-      localStorage.setItem("accessToken", token);
-    }
-
-    localStorage.setItem(
-      "user",
-      JSON.stringify(response.data?.user || { email })
-    );
-
-    // Obtain CSRF token after login
-    await api.get("/auth/csrf");
+    saveAuth(response.data, {
+      email: email.trim(),
+    });
 
     return response.data;
   },
@@ -99,56 +113,42 @@ export const authService = {
 
     clearAuth();
 
-    await api.get("/auth/csrf");
-
     const response = await api.post("/auth/signup", {
-      username: name,
-      email,
+      username: name.trim(),
+      email: email.trim(),
       password,
     });
 
-    const token =
-      response.data?.token ||
-      response.data?.accessToken;
-
-    if (typeof token === "string" && token) {
-      localStorage.setItem("token", token);
-      localStorage.setItem("accessToken", token);
-
-      localStorage.setItem(
-        "user",
-        JSON.stringify({ name, email })
-      );
-    }
-
-    await api.get("/auth/csrf");
+    saveAuth(response.data, {
+      name: name.trim(),
+      email: email.trim(),
+    });
 
     return response.data;
   },
 
-  // Validate authentication with backend
+  // Validate token with backend
   validate: async () => {
+
     const response = await api.get("/auth/validate");
+
+    if (response.data?.valid === false) {
+      clearAuth();
+    }
 
     return response.data;
   },
 
   // Logout
   logout: async () => {
-    try {
-      await api.post("/auth/logout");
-    } finally {
-      clearAuth();
-    }
+    clearAuth();
   },
 
-  // Local authentication indicator
-  // Use validate() for actual server verification
+  // Check whether a token exists
   isAuthenticated: () => {
     return !!(
       localStorage.getItem("token") ||
-      localStorage.getItem("accessToken") ||
-      localStorage.getItem("user")
+      localStorage.getItem("accessToken")
     );
   },
 
@@ -166,12 +166,12 @@ export const authService = {
 };
 
 // ========================================
-// DATASET API
+// EXISTING DATASET API
 // ========================================
 
 export const datasetService = {
 
-  // Upload CSV to Spring Boot
+  // Upload CSV
   uploadCSV: async (datasetId, workspaceId, file) => {
 
     const formData = new FormData();
@@ -189,6 +189,8 @@ export const datasetService = {
         headers: {
           "Content-Type": undefined,
         },
+
+        timeout: 60000,
       }
     );
 
@@ -207,7 +209,7 @@ export const datasetService = {
     return response.data;
   },
 
-  // Get records from a dataset
+  // Get dataset records
   getRecords: async (datasetId, workspaceId) => {
 
     const response = await api.get(
@@ -251,7 +253,9 @@ export const workspaceService = {
   // Get workspace by ID
   getWorkspaceById: async (id) => {
 
-    const response = await api.get(`/workspaces/${id}`);
+    const response = await api.get(
+      `/workspaces/${id}`
+    );
 
     return response.data;
   },
@@ -259,10 +263,13 @@ export const workspaceService = {
   // Update workspace
   updateWorkspace: async (id, name, description = "") => {
 
-    const response = await api.put(`/workspaces/${id}`, {
-      name,
-      description,
-    });
+    const response = await api.put(
+      `/workspaces/${id}`,
+      {
+        name,
+        description,
+      }
+    );
 
     return response.data;
   },
@@ -274,8 +281,13 @@ export const workspaceService = {
   },
 };
 
+// ========================================
+// POSTGRESQL UPLOADED DATASET API
+// ========================================
+
 export const uploadedDatasetService = {
 
+  // Upload CSV to PostgreSQL
   uploadCSV: async (workspaceId, file) => {
 
     const formData = new FormData();
@@ -287,15 +299,17 @@ export const uploadedDatasetService = {
       formData,
       {
         headers: {
-          "Content-Type": undefined
+          "Content-Type": undefined,
         },
-        timeout: 60000
+
+        timeout: 60000,
       }
     );
 
     return response.data;
   },
 
+  // Retrieve saved datasets
   getDatasets: async (workspaceId) => {
 
     const response = await api.get(
@@ -305,6 +319,7 @@ export const uploadedDatasetService = {
     return response.data;
   },
 
+  // Retrieve dataset with rows
   getDatasetById: async (workspaceId, datasetId) => {
 
     const response = await api.get(
@@ -314,13 +329,13 @@ export const uploadedDatasetService = {
     return response.data;
   },
 
+  // Delete uploaded dataset
   deleteDataset: async (workspaceId, datasetId) => {
 
     await api.delete(
       `/workspaces/${workspaceId}/uploads/${encodeURIComponent(datasetId)}`
     );
-  }
-
+  },
 };
 
 export default api;

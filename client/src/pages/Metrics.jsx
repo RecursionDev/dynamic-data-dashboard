@@ -1,8 +1,6 @@
-import "./Metrics.css";
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ChartNoAxesCombined,
   Plus,
   X,
   Pencil,
@@ -10,209 +8,330 @@ import {
   Database,
   AlertCircle
 } from "lucide-react";
+
 import { DatasetContext } from "../context/DatasetContext";
+import api from "../services/api";
 import "./Metrics.css";
 
-const OPERATIONS = ["SUM", "COUNT", "AVERAGE", "MIN", "MAX"];
+const OPERATIONS = ["SUM", "COUNT", "AVG", "MIN", "MAX"];
 
-function getMetricResult(dataset, column, operation) {
-  if (!dataset || !column) return null;
+const normalizeOperation = operation =>
+  operation === "AVERAGE" ? "AVG" : operation;
 
-  const columnIndex = dataset.headers.indexOf(column);
-  if (columnIndex === -1) return null;
+const endpoint = workspaceId =>
+  `/workspaces/${workspaceId}/saved-metrics`;
 
-  const values = dataset.rows
-    .map(row => Array.isArray(row) ? row[columnIndex] : row?.[column])
-    .map(value => String(value ?? "").trim())
-    .filter(value => value !== "");
+const errorMessage = error =>
+  error.response?.data?.message ||
+  error.message ||
+  "Something went wrong.";
 
-  if (operation === "COUNT") {
-    return values.length;
-  }
+async function loadSavedMetrics(workspaceKey) {
+  if (!workspaceKey) return [];
 
-  const numbers = values
-    .map(Number)
-    .filter(value => Number.isFinite(value));
+  const results = await Promise.all(
+    workspaceKey.split(",").map(async id => {
+      const response = await api.get(endpoint(id));
+      return response.data;
+    })
+  );
 
-  if (numbers.length === 0) return null;
-
-  switch (operation) {
-    case "SUM":
-      return numbers.reduce((total, value) => total + value, 0);
-    case "AVERAGE":
-      return numbers.reduce((total, value) => total + value, 0) / numbers.length;
-    case "MIN":
-      return Math.min(...numbers);
-    case "MAX":
-      return Math.max(...numbers);
-    default:
-      return null;
-  }
-}
-
-function formatMetricResult(value) {
-  if (value === null || value === undefined) return "No numeric values";
-  return Number(value).toLocaleString(undefined, {
-    maximumFractionDigits: 2
-  });
+  return results.flat();
 }
 
 export default function Metrics() {
-  const { datasets, metrics, setMetrics } = useContext(DatasetContext);
+  const {
+    datasets,
+    workspaces = [],
+    metrics: drafts,
+    setMetrics
+  } = useContext(DatasetContext);
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [name, setName] = useState("");
-  const [datasetId, setDatasetId] = useState("");
-  const [column, setColumn] = useState("");
-  const [operation, setOperation] = useState("SUM");
-  const [error, setError] = useState("");
+  const [savedMetrics, setSavedMetrics] = useState([]);
+  const [form, setForm] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [message, setMessage] = useState("");
+  const [retry, setRetry] = useState(0);
 
-  const selectedDataset = datasets.find(item => item.id === datasetId);
-  const numericColumns = selectedDataset
-    ? selectedDataset.headers.filter((header, index) => {
-        const values = selectedDataset.rows
-          .map(row => Array.isArray(row) ? row[index] : row?.[header])
-          .map(value => String(value ?? "").trim())
-          .filter(value => value !== "");
+  const workspaceKey = [
+    ...new Set(
+      [
+        ...workspaces.map(w => w.id),
+        ...datasets.map(d => d.workspaceId)
+      ]
+        .filter(id => id != null)
+        .map(String)
+    )
+  ].sort().join(",");
 
-        return values.length > 0 &&
-          values.every(value => Number.isFinite(Number(value)));
+  useEffect(() => {
+    let active = true;
+
+    setLoading(true);
+    setLoadError("");
+
+    loadSavedMetrics(workspaceKey)
+      .then(data => {
+        if (active) setSavedMetrics(data);
       })
-    : [];
+      .catch(error => {
+        if (active) setLoadError(errorMessage(error));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-  function resetForm() {
-    setFormOpen(false);
-    setEditingId(null);
-    setName("");
-    setDatasetId("");
-    setColumn("");
-    setOperation("SUM");
-    setError("");
+    return () => {
+      active = false;
+    };
+  }, [workspaceKey, retry]);
+
+  const selectedDataset = datasets.find(
+    d => d.id === form?.datasetId
+  );
+
+  const disabled = loading || busy || Boolean(loadError);
+
+  const importableDrafts = (drafts || []).filter(metric =>
+    datasets.some(
+      d => d.id === metric.datasetId && d.workspaceId != null
+    )
+  );
+
+  function changeForm(values) {
+    setForm(previous => ({ ...previous, ...values }));
   }
 
   function openCreateForm() {
-    setEditingId(null);
-    setName("");
-    setDatasetId(datasets[0]?.id || "");
-    setColumn(datasets[0]?.headers?.[0] || "");
-    setOperation("SUM");
-    setError("");
-    setFormOpen(true);
+    setMessage("");
+    setForm({
+      name: "",
+      datasetId: datasets[0]?.id || "",
+      column: "",
+      operation: "SUM"
+    });
   }
 
   function openEditForm(metric) {
-    setEditingId(metric.id);
-    setName(metric.name);
-    setDatasetId(metric.datasetId);
-    setColumn(metric.column);
-    setOperation(metric.operation);
-    setError("");
-    setFormOpen(true);
+    setMessage("");
+    setForm({ ...metric });
   }
 
-  function handleDatasetChange(nextDatasetId) {
-    const nextDataset = datasets.find(item => item.id === nextDatasetId);
-    setDatasetId(nextDatasetId);
-    setColumn(nextDataset?.headers?.[0] || "");
-  }
-
-  function saveMetric(event) {
+  async function saveMetric(event) {
     event.preventDefault();
-    setError("");
 
-    const cleanName = name.trim();
-    const dataset = datasets.find(item => item.id === datasetId);
+    if (disabled) return;
 
-    if (!cleanName) {
-      setError("Enter a name for this metric.");
+    if (!selectedDataset?.workspaceId || !form.name.trim()) {
+      setMessage("Enter a name and select a valid dataset.");
       return;
     }
 
-    if (!dataset) {
-      setError("Select a valid dataset.");
-      return;
-    }
-
-    if (!column || !dataset.headers.includes(column)) {
-      setError("Select a valid column.");
-      return;
-    }
-
-    if (operation !== "COUNT" && !numericColumns.includes(column)) {
-      setError(`${operation} requires a numeric column. Select a numeric column or choose COUNT.`);
-      return;
-    }
-
-    const duplicate = metrics.some(metric =>
-      metric.id !== editingId &&
-      metric.name.trim().toLowerCase() === cleanName.toLowerCase()
-    );
-
-    if (duplicate) {
-      setError("A metric with this name already exists.");
-      return;
-    }
-
-    const now = new Date().toISOString();
-
-    const record = {
-      id: editingId || `${Date.now()}-${Math.random()}`,
-      name: cleanName,
-      datasetId,
-      column,
-      operation,
-      createdAt: editingId
-        ? metrics.find(metric => metric.id === editingId)?.createdAt || now
-        : now,
-      updatedAt: now
+    const payload = {
+      name: form.name.trim(),
+      datasetId: form.datasetId,
+      column: form.column,
+      operation: normalizeOperation(form.operation)
     };
 
-    setMetrics(previous =>
-      editingId
-        ? previous.map(metric => metric.id === editingId ? record : metric)
-        : [record, ...previous]
-    );
+    setBusy(true);
+    setMessage("");
 
-    resetForm();
-  }
+    try {
+      const url = endpoint(selectedDataset.workspaceId);
 
-  function deleteMetric(id) {
-    if (window.confirm("Delete this metric? This cannot be undone.")) {
-      setMetrics(previous => previous.filter(metric => metric.id !== id));
+      const response = form.id
+        ? await api.put(`${url}/${form.id}`, payload)
+        : await api.post(url, payload);
+
+      setSavedMetrics(previous =>
+        form.id
+          ? previous.map(metric =>
+              metric.id === form.id
+                ? response.data
+                : metric
+            )
+          : [response.data, ...previous]
+      );
+
+      setForm(null);
+      setMessage("Metric saved successfully in PostgreSQL.");
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
     }
   }
+
+  async function deleteMetric(metric) {
+    if (disabled) return;
+    if (!window.confirm("Delete this metric?")) return;
+
+    setBusy(true);
+    setMessage("");
+
+    try {
+      await api.delete(
+        `${endpoint(metric.workspaceId)}/${metric.id}`
+      );
+
+      setSavedMetrics(previous =>
+        previous.filter(item => item.id !== metric.id)
+      );
+
+      setMessage("Metric deleted successfully.");
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Migrate existing browser metrics without duplicating
+  // metrics already saved in PostgreSQL.
+  async function importDrafts() {
+    if (disabled) return;
+
+    setBusy(true);
+    setMessage("");
+
+    const completed = [];
+
+    try {
+      const existing = await loadSavedMetrics(workspaceKey);
+      setSavedMetrics([...existing]);
+
+      for (const draft of importableDrafts) {
+        const dataset = datasets.find(
+          d => d.id === draft.datasetId
+        );
+
+        const payload = {
+          name: draft.name.trim(),
+          datasetId: draft.datasetId,
+          column: draft.column,
+          operation: normalizeOperation(draft.operation)
+        };
+
+        const duplicate = existing.some(metric =>
+          String(metric.workspaceId) ===
+            String(dataset.workspaceId) &&
+          metric.datasetId === payload.datasetId &&
+          metric.name.trim().toLowerCase() ===
+            payload.name.toLowerCase() &&
+          metric.column === payload.column &&
+          metric.operation === payload.operation
+        );
+
+        if (!duplicate) {
+          const response = await api.post(
+            endpoint(dataset.workspaceId),
+            payload
+          );
+
+          existing.push(response.data);
+          setSavedMetrics([...existing]);
+        }
+
+        completed.push(draft.id);
+      }
+
+      setMessage("Existing metrics saved in PostgreSQL.");
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      // Remove only drafts confirmed to exist in the database.
+      setMetrics(previous =>
+        previous.filter(draft => !completed.includes(draft.id))
+      );
+
+      setBusy(false);
+    }
+  }
+
+  const availableDatasets = form?.id
+    ? datasets.filter(
+        d => String(d.workspaceId) === String(form.workspaceId)
+      )
+    : datasets;
 
   return (
     <div className="metrics-page">
       <div className="page-heading">
-  <div>
-    <h1>Metrics</h1>
-    <p>Define calculations using your uploaded datasets.</p>
-  </div>
-  <button className="metrics-add-button" onClick={openCreateForm}>
-    <Plus size={17} />
-    Create metric
-  </button>
-</div>
+        <div>
+          <h1>Metrics</h1>
+          <p>Define calculations using your uploaded datasets.</p>
+        </div>
+
+        <button
+          className="metrics-add-button"
+          onClick={openCreateForm}
+          disabled={disabled || !datasets.length}
+        >
+          <Plus size={17} />
+          Create metric
+        </button>
+      </div>
 
       <div className="metrics-notice">
-        <AlertCircle size={18} />
+        <Database size={18} />
         <span>
-          Metrics are currently calculated in your browser using uploaded CSV
-          data. They are not yet connected to the backend.
+          Metrics are calculated by Spring Boot and their
+          definitions are saved in PostgreSQL.
         </span>
       </div>
 
-      {formOpen && (
+      {importableDrafts.length > 0 && (
+        <div className="metrics-notice">
+          <AlertCircle size={18} />
+          <div>
+            {importableDrafts.length} existing browser metrics
+            are available to import.
+
+            <div style={{ marginTop: 10 }}>
+              <button
+                className="metrics-add-button"
+                onClick={importDrafts}
+                disabled={disabled}
+              >
+                Save existing metrics to PostgreSQL
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {loading && <p>Loading saved metrics...</p>}
+
+      {loadError && (
+        <div className="metrics-form-error">
+          {loadError}
+          <button
+            className="metrics-cancel-button"
+            onClick={() => setRetry(value => value + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {message && (
+        <div className="metrics-notice" role="status">
+          {message}
+        </div>
+      )}
+
+      {form && (
         <section className="metrics-form-card">
           <div className="metrics-form-heading">
-            <h3>{editingId ? "Edit metric" : "Create a metric"}</h3>
+            <h3>{form.id ? "Edit metric" : "Create a metric"}</h3>
+
             <button
-              type="button"
               className="metrics-form-close"
-              onClick={resetForm}
-              aria-label="Close metric form"
+              onClick={() => setForm(null)}
+              disabled={busy}
             >
               <X size={18} />
             </button>
@@ -220,28 +339,36 @@ export default function Metrics() {
 
           <form onSubmit={saveMetric}>
             <div className="metrics-form-grid">
+
               <label className="metrics-field metrics-field-full">
                 Metric name
                 <input
-                  type="text"
-                  placeholder="Example: Total Revenue"
-                  value={name}
-                  onChange={event => setName(event.target.value)}
+                  value={form.name}
                   maxLength={60}
                   required
+                  onChange={e =>
+                    changeForm({ name: e.target.value })
+                  }
                 />
               </label>
 
               <label className="metrics-field">
                 Dataset
                 <select
-                  value={datasetId}
-                  onChange={event => handleDatasetChange(event.target.value)}
+                  value={form.datasetId}
                   required
+                  onChange={e => changeForm({
+                    datasetId: e.target.value,
+                    column: ""
+                  })}
                 >
                   <option value="">Select dataset</option>
-                  {datasets.map(dataset => (
-                    <option key={dataset.id} value={dataset.id}>
+
+                  {availableDatasets.map(dataset => (
+                    <option
+                      key={dataset.id}
+                      value={dataset.id}
+                    >
                       {dataset.name}
                     </option>
                   ))}
@@ -251,53 +378,58 @@ export default function Metrics() {
               <label className="metrics-field">
                 Calculation
                 <select
-                  value={operation}
-                  onChange={event => setOperation(event.target.value)}
+                  value={form.operation}
+                  onChange={e =>
+                    changeForm({ operation: e.target.value })
+                  }
                 >
-                  {OPERATIONS.map(item => (
-                    <option key={item} value={item}>{item}</option>
+                  {OPERATIONS.map(operation => (
+                    <option key={operation} value={operation}>
+                      {operation === "AVG"
+                        ? "AVERAGE"
+                        : operation}
+                    </option>
                   ))}
                 </select>
-                <small>
-                  COUNT counts non-empty cells. Other calculations require numeric values.
-                </small>
               </label>
 
               <label className="metrics-field metrics-field-full">
                 Column
                 <select
-                  value={column}
-                  onChange={event => setColumn(event.target.value)}
+                  value={form.column}
                   required
-                  disabled={!selectedDataset}
+                  onChange={e =>
+                    changeForm({ column: e.target.value })
+                  }
                 >
                   <option value="">Select column</option>
-                  {selectedDataset?.headers.map((header, index) => (
-                    <option key={`${header}-${index}`} value={header}>
+
+                  {selectedDataset?.headers?.map(header => (
+                    <option key={header} value={header}>
                       {header}
-                      {numericColumns.includes(header) ? " (numeric)" : ""}
                     </option>
                   ))}
                 </select>
               </label>
-            </div>
 
-            {error && (
-              <div className="metrics-form-error" role="alert">
-                {error}
-              </div>
-            )}
+            </div>
 
             <div className="metrics-form-actions">
               <button
                 type="button"
                 className="metrics-cancel-button"
-                onClick={resetForm}
+                onClick={() => setForm(null)}
+                disabled={busy}
               >
                 Cancel
               </button>
-              <button type="submit" className="metrics-save-button">
-                {editingId ? "Save changes" : "Save metric"}
+
+              <button
+                type="submit"
+                className="metrics-save-button"
+                disabled={disabled}
+              >
+                {busy ? "Saving..." : "Save metric"}
               </button>
             </div>
           </form>
@@ -307,91 +439,96 @@ export default function Metrics() {
       <div className="metrics-toolbar">
         <div>
           <h2>Your metrics</h2>
-          <p>{metrics.length} saved metric(s)</p>
+          <p>{savedMetrics.length} saved metric(s)</p>
         </div>
-        <span className="metrics-count">Calculated from current dataset rows</span>
+        <span className="metrics-count">
+          Calculated by backend
+        </span>
       </div>
 
-      {datasets.length === 0 ? (
+      {!datasets.length && (
         <div className="metrics-empty">
           <Database size={32} />
           <h3>Upload a dataset first</h3>
-          <p>
-            Upload a CSV dataset before creating metrics. Your calculations
-            will use the columns in that dataset.
-          </p>
           <Link to="/datasets">Go to datasets</Link>
         </div>
-      ) : metrics.length === 0 ? (
-        <div className="metrics-empty">
-          <ChartNoAxesCombined size={32} />
-          <h3>No metrics created</h3>
-          <p>Create your first metric to calculate values from an uploaded dataset.</p>
-          <a href="#create-metric" onClick={event => {
-            event.preventDefault();
-            openCreateForm();
-          }}>
-            Create your first metric
-          </a>
-        </div>
-      ) : (
-        <div className="metrics-table-wrap">
-          <table className="metrics-table">
-            <thead>
-              <tr>
-                <th>Metric</th>
-                <th>Dataset</th>
-                <th>Column</th>
-                <th>Calculation</th>
-                <th>Result</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {metrics.map(metric => {
-                const dataset = datasets.find(item => item.id === metric.datasetId);
-                const result = getMetricResult(dataset, metric.column, metric.operation);
-
-                return (
-                  <tr key={metric.id}>
-                    <td className="metrics-name-cell">
-                      <strong>{metric.name}</strong>
-                      <small>
-                        Updated {new Date(metric.updatedAt || metric.createdAt).toLocaleDateString()}
-                      </small>
-                    </td>
-                    <td>{dataset?.name || "Dataset unavailable"}</td>
-                    <td>{metric.column}</td>
-                    <td><span className="metrics-operation">{metric.operation}</span></td>
-                    <td className="metrics-result">{formatMetricResult(result)}</td>
-                    <td>
-                      <div className="metrics-row-actions">
-                        <button
-                          type="button"
-                          title="Edit metric"
-                          aria-label={`Edit ${metric.name}`}
-                          onClick={() => openEditForm(metric)}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="metrics-delete"
-                          title="Delete metric"
-                          aria-label={`Delete ${metric.name}`}
-                          onClick={() => deleteMetric(metric.id)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
       )}
+
+      <div className="metrics-table-wrap">
+        <table className="metrics-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Dataset</th>
+              <th>Column</th>
+              <th>Calculation</th>
+              <th>Result</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {savedMetrics.map(metric => (
+              <tr key={metric.id}>
+                <td className="metrics-name-cell">
+                  <strong>{metric.name}</strong>
+                  <small>
+                    Updated {new Date(
+                      metric.updatedAt
+                    ).toLocaleDateString()}
+                  </small>
+                </td>
+
+                <td>
+                  {datasets.find(
+                    d => d.id === metric.datasetId
+                  )?.name || "Dataset unavailable"}
+                </td>
+
+                <td>{metric.column}</td>
+
+                <td>
+                  <span className="metrics-operation">
+                    {metric.operation === "AVG"
+                      ? "AVERAGE"
+                      : metric.operation}
+                  </span>
+                </td>
+
+                <td className="metrics-result">
+                  {metric.value == null
+                    ? "—"
+                    : Number(metric.value).toLocaleString(
+                        undefined,
+                        { maximumFractionDigits: 2 }
+                      )}
+                </td>
+
+                <td>
+                  <div className="metrics-row-actions">
+                    <button
+                      onClick={() => openEditForm(metric)}
+                      disabled={disabled}
+                      title="Edit metric"
+                    >
+                      <Pencil size={15} />
+                    </button>
+
+                    <button
+                      className="metrics-delete"
+                      onClick={() => deleteMetric(metric)}
+                      disabled={disabled}
+                      title="Delete metric"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
