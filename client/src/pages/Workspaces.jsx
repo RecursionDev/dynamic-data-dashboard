@@ -1,4 +1,5 @@
-import React, { useState, useContext } from "react";
+import React, { useState, useContext, useEffect } from "react";
+import { workspaceService } from "../services/api";
 import { BriefcaseBusiness, PanelsTopLeft } from "lucide-react";
 import { DatasetContext } from "../context/DatasetContext";
 import { PageHeading } from "../components/Navigation";
@@ -10,10 +11,42 @@ export default function Workspaces() {
   const [editingId, setEditingId] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
 
+    async function loadWorkspaces() {
+      try {
+        const savedWorkspaces = await workspaceService.getWorkspaces();
+
+        if (active) {
+          setWorkspaces(
+              savedWorkspaces.map((workspace) => ({
+                ...workspace,
+                dashboardIds: []
+              }))
+          );
+        }
+      } catch (err) {
+        console.error("Failed to load workspaces:", err);
+
+        if (active) {
+          setError(
+              err.response?.data?.message ||
+              "Unable to load saved workspaces."
+          );
+        }
+      }
+    }
+
+    loadWorkspaces();
+
+    return () => {
+      active = false;
+    };
+  }, [setWorkspaces]);
   const selectedWorkspace = workspaces.find((item) => item.id === selectedId);
 
-  function saveWorkspace(event) {
+  async function saveWorkspace(event) {
     event.preventDefault();
     const cleanName = workspaceName.trim();
 
@@ -42,18 +75,30 @@ export default function Workspaces() {
         )
       );
     } else {
-      const newWorkspace = {
-        id: `workspace-${Date.now()}`,
-        name: cleanName,
-        dashboardIds: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
+      try {
+        const savedWorkspace =
+            await workspaceService.createWorkspace(cleanName, "");
 
-      setWorkspaces((previous) => [...previous, newWorkspace]);
-      setSelectedId(newWorkspace.id);
+        const newWorkspace = {
+          ...savedWorkspace,
+          dashboardIds: []
+        };
+
+        setWorkspaces((previous) => [...previous, newWorkspace]);
+
+        setSelectedId(newWorkspace.id);
+
+      } catch (err) {
+        console.error("Workspace creation failed:", err);
+
+        setError(
+            err.response?.data?.message ||
+            "Unable to create workspace."
+        );
+
+        return;
+      }
     }
-
     setWorkspaceName("");
     setEditingId(null);
     setError("");
