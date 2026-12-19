@@ -7,7 +7,7 @@
 ![React](https://img.shields.io/badge/React-18-blue)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-blue)
 ![Swagger](https://img.shields.io/badge/Swagger-OpenAPI-green)
-![Status](https://img.shields.io/badge/Status-Testing%20Pending-yellow)
+![Status](https://img.shields.io/badge/Status-Core%20Integration%20Verified-green)
 
 ## Project Overview
 
@@ -17,7 +17,9 @@ The platform is designed to transform raw business data into meaningful insights
 
 The application combines a secure Spring Boot REST API with a React-based frontend, providing a foundation for a scalable Dashboard-as-a-Service platform.
 
-> **Project Status:** Active development. Backend implementation updates have been introduced, with complete testing, performance benchmarking and frontend integration verification pending.
+> **Project Status (19 December 2026):** Core React–Spring Boot integration and PostgreSQL persistence have passed a manual end-to-end reference test. Registration/login, workspace creation, CSV upload, seven saved metrics, dashboard creation, three chart widgets, and recovery after restarting both servers and signing in again were verified. Advanced testing, server-side CSV chart aggregation, export verification, account-isolation testing, and performance benchmarking remain open.
+
+**Quick navigation:** [Run locally](#getting-started) · [API documentation](#api-documentation) · [Manual verification](#manual-end-to-end-verification) · [Testing status](#project-completion-status) · [Remaining work](#remaining-work)
 
 ---
 
@@ -30,7 +32,7 @@ The application combines a secure Spring Boot REST API with a React-based fronte
 - Role-based access control.
 - BCrypt password hashing.
 - Stateless session management.
-- Workspace-based data isolation.
+- Workspace ownership checks; cross-account isolation still requires end-to-end verification.
 - Secure environment variable configuration.
 - Standardized authentication and authorization error responses.
 
@@ -39,8 +41,9 @@ The application combines a secure Spring Boot REST API with a React-based fronte
 - Create and manage workspaces.
 - Create, retrieve, update and delete dashboards.
 - Workspace ownership verification.
-- Configurable dashboard widgets.
-- Secure access to workspace resources.
+- Configurable, persisted dashboard widgets.
+- Reload saved dashboards and widget configurations when the user signs in again.
+- Workspace-authorized resource access.
 
 ### Dataset Management
 
@@ -49,8 +52,9 @@ The application combines a secure Spring Boot REST API with a React-based fronte
 - Dataset retrieval and deletion.
 - Dataset record counting.
 - Date-based record sorting.
-- CSV parsing support.
-- Request validation and data isolation.
+- CSV upload and parsing, with headers and rows stored in PostgreSQL.
+- Restore uploaded datasets from the backend on login.
+- Request validation and workspace ownership checks.
 
 ### Dynamic Query Engine
 
@@ -60,7 +64,10 @@ The application combines a secure Spring Boot REST API with a React-based fronte
 - Query field validation.
 - Conditional filtering.
 - Sorting and result limits.
-- Dynamic aggregation without requiring separate queries for every dashboard.
+- Dynamic aggregation without requiring separate queries for every structured dataset query.
+- Saved metric definitions for uploaded CSV columns; calculations are performed by the backend.
+
+**Current scope:** The Criteria API query engine targets structured `DatasetRecord` fields. Arbitrary uploaded CSV column names are handled by the saved-metric service; the dashboard's chart previews currently use client-side data rather than that Criteria API.
 
 Supported aggregation operations:
 
@@ -74,14 +81,14 @@ Supported aggregation operations:
 
 ### Dashboard Widgets and Visualization
 
-- KPI cards.
-- Bar charts.
-- Line charts.
-- Pie charts.
-- Data tables.
-- Configurable aggregation metrics.
-- Interactive dashboard builder.
-- Drag-and-drop dashboard customization as an integration objective.
+- Saved metrics with SUM, COUNT, AVG, MIN and MAX calculations.
+- Bar, line and pie charts (manually verified).
+- Data table component (end-to-end verification pending).
+- Interactive dashboard builder with dataset and column selection, saved to PostgreSQL.
+- Restore saved dashboards and chart selections after restarting.
+- KPI dashboard cards and drag-and-drop customization remain integration objectives.
+
+**Chart preview limitation:** Bar and line previews display up to 40 numeric rows; pie previews display up to eight categories. Preview rendering is currently browser-based. Server-side aggregated chart data for uploaded CSV columns remains to be integrated and tested.
 
 ### Caching and Performance
 
@@ -184,6 +191,8 @@ flowchart TD
     API --> SVC[Service Layer]
     SVC --> AUTH[Workspace Authorization]
     SVC --> QUERY[Dynamic Criteria API]
+    SVC --> UPLOAD[CSV Upload and Saved Metrics]
+    UPLOAD --> JPA
     SVC --> CACHE[Caffeine Cache]
     SVC --> EXPORT[CSV and Excel Export]
     QUERY --> JPA[Hibernate and Spring Data JPA]
@@ -194,7 +203,7 @@ flowchart TD
     SWAGGER[Swagger UI] --> SEC
 ```
 
-The application follows a layered architecture to separate business logic, security, database operations and frontend presentation.
+The application follows a layered architecture to separate business logic, security, database operations and frontend presentation. Uploaded CSV rows, saved metric definitions, dashboards and widget configurations are stored in PostgreSQL. The frontend reloads saved resources from the backend and renders charts using dataset previews.
 
 ---
 
@@ -270,19 +279,26 @@ Ensure the following tools are installed:
 - PostgreSQL
 - Git
 - IntelliJ IDEA or another compatible IDE
+- pgAdmin (recommended for database verification)
+- Postman (optional for direct API testing)
 
 ### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/RecursionDev/dynamic-data-dashboard.git
 cd dynamic-data-dashboard
+git status
+git branch --show-current
+git rev-parse --short HEAD
 ```
+
+Use the team-approved integration revision. Record the branch and commit when reporting test results.
 
 ### 2. Configure PostgreSQL
 
 Open PostgreSQL using pgAdmin or the PostgreSQL command-line interface.
 
-Create the application database:
+Create the application database only if it does not already exist (use a separate local database for each tester):
 
 ```sql
 CREATE DATABASE dashboard_db;
@@ -300,37 +316,35 @@ Default database configuration:
 
 ### 3. Configure Environment Variables
 
-Refer to `backend/.env.example` for the required configuration.
+The current backend uses `backend/src/main/resources/application.yml` for datasource and JWT settings. Refer to `backend/.env.example` for placeholders.
 
 | Variable | Purpose |
 |---|---|
-| SERVER_PORT | Backend application port |
-| DB_URL | PostgreSQL connection URL |
+| SERVER_PORT | Backend port (default 8080) |
+| DB_URL | PostgreSQL JDBC connection URL |
 | DB_USERNAME | PostgreSQL username |
-| DB_PASSWORD | PostgreSQL password |
-| JWT_SECRET | Secure JWT signing key |
-| JWT_EXPIRATION | JWT expiration duration |
-| DDL_AUTO | Hibernate schema management |
+| DB_PASSWORD | Local PostgreSQL password (required) |
+| JWT_SECRET | Base64-encoded signing key with at least 32 random bytes (required) |
+| SHOW_SQL | Optional Hibernate SQL logging (default false) |
+| SPRING_JPA_HIBERNATE_DDL_AUTO | Optional Spring Boot schema-management override |
 
-For Windows PowerShell:
+For Windows PowerShell (in the terminal that will run the backend):
 
 ```powershell
 $env:SERVER_PORT="8080"
 $env:DB_URL="jdbc:postgresql://localhost:5432/dashboard_db"
 $env:DB_USERNAME="postgres"
 $env:DB_PASSWORD="YOUR_DATABASE_PASSWORD"
-$env:JWT_SECRET="YOUR_SECURE_RANDOM_SECRET"
-$env:JWT_EXPIRATION="86400000"
-$env:DDL_AUTO="validate"
+$env:JWT_SECRET="YOUR_BASE64_ENCODED_RANDOM_SIGNING_KEY"
 ```
 
-Replace the placeholder values with your local credentials and a securely generated JWT key compatible with the application's signing algorithm.
+Replace the placeholders with your own credentials and securely generated key. Keep the same local key across restarts. Configure these variables in the IntelliJ run configuration if starting the application from IntelliJ.
 
-For a fresh, empty local development database, initialize the schema using the appropriate Hibernate configuration before switching to `validate`.
+The current `application.yml` uses Hibernate `ddl-auto: update` for local development, including initialization of a fresh database. Do not use destructive schema options such as `create-drop` for persistence testing. Use a managed migration strategy for production.
 
-Spring Boot does not automatically load `.env` files. Configure environment variables through the terminal or IDE run configuration.
+**Configuration note:** The older example file also lists `JWT_EXPIRATION` and `DDL_AUTO`; the current JWT service sets its expiration to one hour in code, and the YAML does not reference those two variables. Spring Boot does not automatically load a standalone `.env` file.
 
-Never commit actual credentials to GitHub.
+Never commit passwords, signing keys or real environment files to GitHub.
 
 ### 4. Build the Backend
 
@@ -376,15 +390,15 @@ Open another terminal from the repository root.
 
 ```bash
 cd client
-npm install
-npm start
+npm ci
+npm run dev
 ```
 
 Frontend URL:
 
 http://localhost:3000
 
-The Webpack development server is configured to proxy `/api` requests to the Spring Boot backend on port `8080`.
+The Webpack development server proxies `/api` requests to Spring Boot on port `8080`. Keep both servers running. If the lockfile is unavailable, use `npm install` after confirming the team's dependency version. Make sure port `3000` is free; stop the old development server rather than starting a second instance.
 
 ---
 
@@ -409,8 +423,27 @@ Swagger UI provides interactive documentation for the backend REST APIs.
 | Widgets | Widget configuration |
 | Datasets | Dataset and record management |
 | Dynamic Queries | Aggregation, filtering and grouping |
-| Metrics | KPI and chart calculations |
+| Metrics | Structured dataset KPI and chart calculations |
+| Saved Metrics | Persist and calculate metric definitions for uploaded CSV columns |
 | Exports | CSV and Excel reports |
+
+### Useful API Requests
+
+Use the IDs returned for your own authenticated account. The upload and saved metric endpoints are separate from the structured dataset query endpoints.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/auth/signup` | Register an account |
+| POST | `/api/auth/login` | Obtain a JWT |
+| GET | `/api/auth/validate` | Validate the current token |
+| GET | `/api/workspaces` | List authorized workspaces |
+| POST / GET | `/api/workspaces/{workspaceId}/uploads` | Upload a CSV (multipart/form-data) / list saved uploads |
+| GET | `/api/workspaces/{workspaceId}/uploads/{id}` | Read an uploaded dataset |
+| POST / GET | `/api/workspaces/{workspaceId}/saved-metrics` | Create / list saved metrics |
+| POST / GET | `/api/dashboards/workspace/{workspaceId}` | Create / list dashboards |
+| POST | `/api/widgets` | Save a widget configuration |
+| GET | `/api/widgets/dashboard/{dashboardId}` | List saved dashboard widgets |
+| GET | `/api/widgets/dashboard/{dashboardId}/data` | Execute configured structured queries (CSV chart integration pending) |
 
 ### JWT Authentication
 
@@ -522,7 +555,130 @@ H2 compatibility mode does not replace real PostgreSQL integration testing.
 
 ### Verification Status
 
-Final test execution, test results, code coverage and performance measurements will be documented after complete project testing.
+A manual reference run was completed on 19 December 2026. Automated test-suite execution, coverage, PostgreSQL-specific test automation, and performance measurements remain to be recorded. See the manual verification steps and status table below.
+
+---
+
+## Manual End-to-End Verification
+
+Run these checks with a local PostgreSQL database and a test account. Use the exact supermarket CSV shared by the team to reproduce the reference totals; other datasets will give different results.
+
+### 1. Account, workspace and dataset
+
+1. Start PostgreSQL, the backend on port 8080, and the frontend on port 3000 using the instructions above.
+2. Register a test account once, sign in, and open **Workspaces**.
+3. Create a workspace named `Supermarket Analytics`.
+4. Open **Datasets**, select the workspace and upload the team's `SuperMarket Analysis.csv`.
+5. Verify the dataset displays 1,000 rows and 17 columns.
+
+In pgAdmin, connect to `dashboard_db` and use the Query Tool. These are read-only checks against your own local test database:
+
+```sql
+-- Replace the email and workspace ID with your own test values.
+SELECT id, email FROM users WHERE email = 'your-test-email@example.com';
+SELECT id, name, user_id FROM workspaces WHERE user_id = 1;
+SELECT id, name, workspace_id
+FROM uploaded_datasets WHERE workspace_id = 1;
+
+-- Replace the UUID string with the actual dataset ID from the preceding query.
+SELECT COUNT(*) AS total_rows
+FROM uploaded_dataset_rows
+WHERE dataset_id = 'YOUR_DATASET_ID';
+```
+
+Expected row count for the reference file: **1,000**. Replace the example numeric IDs before executing the queries. Do not share test credentials or tokens.
+
+### 2. Create and verify saved metrics
+
+Open **Metrics**, click **Create metric**, choose the uploaded dataset, select the column and aggregation, and save each metric.
+
+| Metric | Column | Operation | Expected display (reference CSV) |
+|---|---|---|---:|
+| Total Sales | Sales | SUM | 322,966.75 |
+| Average Sales | Sales | AVG | 322.97 |
+| Total Transactions | Invoice ID | COUNT | 1,000 |
+| Minimum Sales | Sales | MIN | 10.68 |
+| Maximum Sales | Sales | MAX | 1,042.65 |
+| Total Quantity | Quantity | SUM | 5,510 |
+| Average Rating | Rating | AVG | 6.97 |
+
+```sql
+SELECT name, column_name, operation
+FROM saved_metrics
+WHERE dataset_id = 'YOUR_DATASET_ID'
+ORDER BY name;
+```
+
+Expected: seven metric definitions. Values are calculated by the backend; the definitions are persisted and results are displayed rounded in the UI. To independently compare all seven values for the reference CSV, use the following read-only query. The JSON array indices are specific to this file's original header order (Invoice ID = 0, Quantity = 7, Sales = 9, Rating = 16).
+
+```sql
+SELECT
+    ROUND(SUM((row_json::jsonb ->> 9)::numeric), 2) AS total_sales,
+    ROUND(AVG((row_json::jsonb ->> 9)::numeric), 2) AS average_sales,
+    COUNT(row_json::jsonb ->> 0) AS total_transactions,
+    ROUND(MIN((row_json::jsonb ->> 9)::numeric), 2) AS minimum_sales,
+    ROUND(MAX((row_json::jsonb ->> 9)::numeric), 2) AS maximum_sales,
+    SUM((row_json::jsonb ->> 7)::numeric) AS total_quantity,
+    ROUND(AVG((row_json::jsonb ->> 16)::numeric), 2) AS average_rating
+FROM uploaded_dataset_rows
+WHERE dataset_id = 'YOUR_DATASET_ID';
+```
+
+Check the dataset's headers and numeric format before adapting this query to another file.
+
+### 3. Create and verify a dashboard
+
+Open **Dashboards**, create `Supermarket Sales Dashboard` and select the uploaded dataset for each of these widgets:
+
+| Component | X-axis / category | Y-axis / value |
+|---|---|---|
+| Bar chart | Invoice ID | Sales |
+| Line chart | Date | cogs |
+| Pie chart | Product line | Sales |
+
+Click **Save dashboard**. Confirm the saved-in-PostgreSQL message and that the builder URL contains the server-generated dashboard ID.
+
+```sql
+-- Replace 1 with your workspace ID.
+SELECT id, title, workspace_id FROM dashboards WHERE workspace_id = 1;
+
+-- Replace 1 with your dashboard ID from the preceding query.
+SELECT id, dashboard_id, title, widget_type, group_by_field, metric_field
+FROM widget_configs WHERE dashboard_id = 1;
+```
+
+Expected: one saved dashboard and three widget configurations for this test. The chart preview is generated from the dataset in the browser.
+
+### 4. Restart and verify recovery
+
+1. Log out and stop both the frontend and backend.
+2. Keep the PostgreSQL database and its data intact.
+3. Restart the backend with the same database settings, then restart the frontend.
+4. Sign in using the same email and password. Do not register again or re-upload the CSV.
+5. Confirm the workspace, CSV (1,000 rows / 17 columns), seven metrics, dashboard and all three saved chart configurations still exist.
+6. Re-run the SQL checks; verify the same IDs and counts. Repeat with an incognito window to rule out browser-local drafts.
+
+The reference same-account restart test passed. Incognito recovery is an additional recommended check, not part of the reported reference run.
+
+### 5. Additional verification before release
+
+- Create a second test account in a separate browser session. Verify it cannot view or mutate the first test account's private workspaces, uploads, metrics, dashboards or widgets through both UI and API.
+- Verify expired/invalid JWTs, unauthorized access, invalid CSV uploads, and empty or missing fields.
+- Verify edit/delete flows, data table rendering, export accuracy, cache expiry/invalidation and performance targets.
+- Record branch, commit, tester, date, expected/actual results, and unresolved issues.
+
+### Common local setup issues
+
+| Symptom | First check |
+|---|---|
+| Port 3000 already in use | Stop the existing frontend development server or use its existing tab. |
+| Frontend cannot connect to the API | Check backend startup on 8080 and the Webpack proxy. |
+| PostgreSQL connection failed | Check database name, credentials, port and the active datasource configuration. |
+| Missing data after restart | Check the database URL and account; do not recreate the database. |
+| Dashboard save returns 409 | Inspect the Spring Boot log and database constraints. An older local schema had a mandatory legacy `status` column; verify the exact constraint before applying an approved migration or local fix. |
+| Workspace count shows 0 despite a saved dashboard | Known UI integration discrepancy observed in the reference run; confirm dashboard presence from the API/database until resolved. |
+
+Do not drop tables, reset shared databases or remove constraints simply to make a test pass.
 
 ---
 
@@ -626,24 +782,36 @@ The `.env.example` file contains configuration placeholders only.
 
 ## Project Completion Status
 
+The table records the **manual reference test reported on 19 December 2026** and distinguishes implemented functionality from outstanding verification. It is not a claim that every automated or security test passed.
+
 | Module | Status |
 |---|---|
-| Backend foundation | Verification pending |
-| JWT authentication | Verification pending |
-| Workspace authorization | Verification pending |
-| Dataset management | Verification pending |
-| Widget management | Verification pending |
-| Dynamic Criteria API | Verification pending |
-| Caffeine caching | Verification pending |
-| CSV and Excel export | Verification pending |
-| Global exception handling | Verification pending |
-| Swagger documentation | Verification pending |
-| Unit and controller tests | Execution pending |
-| Environment configuration | Verification pending |
-| React API integration | Integration verification pending |
-| Drag-and-drop dashboard | Verification pending |
-| Performance benchmarking | Pending |
-| End-to-end testing | Pending |
+| React and Spring Boot startup/integration | ✅ Passed — manual reference |
+| User registration, JWT login and re-login | ✅ Passed — manual reference |
+| Workspace creation and persistence | ✅ Passed — manual reference |
+| CSV upload and PostgreSQL row persistence | ✅ Passed — 1,000 rows / 17 columns |
+| Saved metrics and database persistence | ✅ Passed — all seven reference metrics |
+| Dashboard creation and PostgreSQL persistence | ✅ Passed — reference dashboard |
+| Bar, line and pie chart rendering/configuration persistence | ✅ Passed — three widgets |
+| Backend/frontend restart and same-account data recovery | ✅ Passed — manual reference |
+| Workspace ownership / RBAC | Implemented; cross-account end-to-end tests pending |
+| Structured dynamic Criteria API | Implemented; full verification pending |
+| Uploaded CSV server-side grouped chart aggregation | Integration and verification pending |
+| Caffeine caching and invalidation | Implemented; benchmarking and full verification pending |
+| CSV / Excel export | Verification pending |
+| Data table, KPI cards and drag-and-drop customization | Verification / integration pending |
+| Global exception handling and Swagger documentation | Implemented; complete verification pending |
+| Unit and controller tests / coverage | Execution and recording pending |
+| Performance target (cached requests below 100 ms) | Not yet benchmarked |
+| Release readiness | Core flow verified; remaining QA pending |
+
+## Remaining Work
+
+- Connect uploaded CSV chart widgets to backend aggregation, rather than relying on sample row previews.
+- Resolve the workspace dashboard-count discrepancy and review legacy schema compatibility.
+- Complete negative authentication, cross-account isolation and CRUD regression testing.
+- Run and record backend automated tests, frontend production build, export checks, and cache performance benchmarks.
+- Add anonymized screenshots and a demo, and document the exact tested release commit.
 
 ---
 
@@ -705,9 +873,9 @@ Maintain consistent and meaningful contributions throughout the development life
 
 ## Screenshots and Demo
 
-Application screenshots will be added after successful integration and testing.
+The core flow has been demonstrated in the manual reference test. Publish anonymized application screenshots and a demo after team review.
 
-Planned screenshots:
+Suggested screenshots:
 
 - Login and registration
 - Workspace management
