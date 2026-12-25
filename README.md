@@ -2,6 +2,7 @@
 
 **Turn Business Data into Clear, Interactive Insights.**
 
+[![Dashboard CI/CD](https://github.com/RecursionDev/dynamic-data-dashboard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RecursionDev/dynamic-data-dashboard/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-17-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.x-brightgreen)
 ![React](https://img.shields.io/badge/React-18-blue)
@@ -500,9 +501,19 @@ Example:
 
 ---
 
+## Continuous integration and delivery
+
+[Dashboard CI/CD](https://github.com/RecursionDev/dynamic-data-dashboard/actions/workflows/ci.yml) runs on pushes and pull requests targeting `main` or `develop`. You can also select **Run workflow** on the Actions page.
+
+1. Java 17 runs `sh mvnw -B -ntp clean verify` in `backend/` with the H2 test database.
+2. Node.js 24 runs `npm ci` and `npm run build` in `client/`.
+3. After both checks pass, a push or manual run on `main` publishes a `dashboard-<commit SHA>` ZIP under **Artifacts** on the run summary for 14 days.
+
+The ZIP contains the executable Spring Boot JAR in `backend/` and the compiled React site in `client/`. To host it, [configure PostgreSQL and the environment variables](#getting-started), run the JAR with `java -jar`, and serve the site at the web root with `/api` proxied to Spring Boot and other client routes falling back to `index.html`. Hosting is separate from the workflow.
+
 ## Testing Strategy
 
-The project uses unit tests, controller tests and planned database integration tests to verify backend functionality.
+The backend suite includes unit tests, controller tests and integration tests with H2.
 
 ### Test Modules
 
@@ -536,6 +547,7 @@ From the repository root:
 
 ```bash
 cd client
+npm ci
 npm run build
 ```
 
@@ -801,7 +813,7 @@ The table records the **manual reference test reported on 19 December 2026** and
 | CSV / Excel export | Verification pending |
 | Data table, KPI cards and drag-and-drop customization | Verification / integration pending |
 | Global exception handling and Swagger documentation | Implemented; complete verification pending |
-| Unit and controller tests / coverage | Execution and recording pending |
+| Unit and controller tests / coverage | [Automated in GitHub Actions](#continuous-integration-and-delivery). Coverage measurement pending. |
 | Performance target (cached requests below 100 ms) | Not yet benchmarked |
 | Release readiness | Core flow verified; remaining QA pending |
 
@@ -810,7 +822,7 @@ The table records the **manual reference test reported on 19 December 2026** and
 - Connect uploaded CSV chart widgets to backend aggregation, rather than relying on sample row previews.
 - Resolve the workspace dashboard-count discrepancy and review legacy schema compatibility.
 - Complete negative authentication, cross-account isolation and CRUD regression testing.
-- Run and record backend automated tests, frontend production build, export checks, and cache performance benchmarks.
+- Verify exports end to end and record cache performance benchmarks.
 - Add anonymized screenshots and a demo, and document the exact tested release commit.
 
 ---
@@ -905,7 +917,6 @@ docs/screenshots/
 - Redis-based distributed caching.
 - Cloud deployment.
 - Docker containerization.
-- Continuous integration and deployment.
 
 ---
 
