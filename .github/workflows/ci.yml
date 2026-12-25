@@ -1,0 +1,62 @@
+name: Dashboard CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Test backend and build dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run backend tests and package Spring Boot
+        working-directory: backend
+        run: sh mvnw -B -ntp clean verify
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install locked frontend dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Build React for production
+        working-directory: client
+        run: npm run build
+
+      - name: Assemble delivery package
+        run: |
+          mkdir -p delivery/backend delivery/client
+          cp backend/target/*.jar delivery/backend/
+          test -s client/dist/index.html
+          cp -R client/dist/. delivery/client/
+
+      - name: Deliver verified main build
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: dashboard-${{ github.sha }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
