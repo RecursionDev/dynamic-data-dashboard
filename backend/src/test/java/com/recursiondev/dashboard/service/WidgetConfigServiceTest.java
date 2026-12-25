@@ -13,6 +13,7 @@ import com.recursiondev.dashboard.exception.ResourceNotFoundException;
 import com.recursiondev.dashboard.repository.WidgetConfigRepository;
 import com.recursiondev.dashboard.repository.DashboardRepository;
 import com.recursiondev.dashboard.repository.DatasetRecordRepository;
+import com.recursiondev.dashboard.repository.UploadedDatasetRepository;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +45,9 @@ class WidgetConfigServiceTest {
 
     @Mock
     private DatasetRecordRepository datasetRepository;
+
+    @Mock
+    private UploadedDatasetRepository uploadedDatasetRepository;
 
     @Mock
     private DashboardQueryService queryService;
@@ -260,6 +264,10 @@ class WidgetConfigServiceTest {
                 .existsByDatasetIdAndWorkspaceId(
                         "sales-data", 1L))
                 .thenReturn(false);
+
+        when(uploadedDatasetRepository
+                .findByIdAndWorkspace_Id("sales-data", 1L))
+                .thenReturn(Optional.empty());
 
         assertThrows(
                 ResourceNotFoundException.class,
